@@ -120,14 +120,11 @@ pub fn interpolate_step(
     overrides: &HashMap<String, String>,
     deferred: &BTreeSet<String>,
 ) -> Result<atalanta_common::Step> {
-    let mut action = step.action.clone();
-    interpolate_action(&mut action, &mut |s: &str| {
+    let mut step = step.clone();
+    interpolate_step_strings(&mut step, &mut |s: &str| {
         interpolate_except(s, overrides, deferred)
     })?;
-    Ok(atalanta_common::Step {
-        action,
-        ..step.clone()
-    })
+    Ok(step)
 }
 
 /// Deepest nesting of placeholders in defaults (`${A:-${B:-…}}`) a string
@@ -470,14 +467,14 @@ pub fn interpolate_suite(suite: &mut TestSuite, overrides: &HashMap<String, Stri
     in_flow.set(true);
     for flow in &mut suite.flows {
         for step in &mut flow.steps {
-            interpolate_action(&mut step.action, &mut fill)?;
+            interpolate_step_strings(step, &mut fill)?;
         }
     }
     in_flow.set(false);
 
     for test in &mut suite.tests {
         for step in &mut test.steps {
-            interpolate_action(&mut step.action, &mut fill)?;
+            interpolate_step_strings(step, &mut fill)?;
         }
     }
 
@@ -578,10 +575,12 @@ pub fn placeholders(suite: &TestSuite) -> Vec<Placeholder> {
         if let Some(t) = typed {
             push(&t, true, &mut out);
         }
-        let _ = interpolate_action(&mut action, &mut |s: &str| {
+        let mut seen = |s: &str| {
             push(s, false, &mut out);
             Ok(s.to_string())
-        });
+        };
+        let _ = interpolate_action(&mut action, &mut seen);
+        let _ = interpolate_when(&mut step.modifiers.clone(), &mut seen);
     }
     out
 }
@@ -625,16 +624,44 @@ pub fn bind_step(
         return Ok(None);
     }
     let mut changed = false;
-    let mut action = step.action.clone();
-    interpolate_action(&mut action, &mut |s: &str| {
+    let mut bound = step.clone();
+    interpolate_step_strings(&mut bound, &mut |s: &str| {
         let out = bind_captured(s, captured, names)?;
         changed |= out != s;
         Ok(out)
     })?;
-    Ok(changed.then(|| atalanta_common::Step {
-        action,
-        ..step.clone()
-    }))
+    Ok(changed.then_some(bound))
+}
+
+fn interpolate_step_strings(
+    step: &mut atalanta_common::Step,
+    f: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    interpolate_action(&mut step.action, f)?;
+    interpolate_when(&mut step.modifiers, f)
+}
+
+fn interpolate_when(
+    modifiers: &mut atalanta_common::StepModifiers,
+    f: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    if let Some(cond) = modifiers.when.as_mut() {
+        interpolate_condition(cond, f)?;
+    }
+    Ok(())
+}
+
+fn interpolate_condition(
+    cond: &mut atalanta_common::Condition,
+    f: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    for sel in [cond.visible.as_mut(), cond.not_visible.as_mut()]
+        .into_iter()
+        .flatten()
+    {
+        interpolate_selector(sel, f)?;
+    }
+    Ok(())
 }
 
 fn interpolate_action(

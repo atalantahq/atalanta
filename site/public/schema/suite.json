@@ -424,6 +424,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -510,6 +534,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -590,6 +638,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -706,6 +778,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -788,6 +884,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -873,6 +993,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -949,6 +1093,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1025,6 +1193,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1358,6 +1550,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1453,6 +1669,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1542,6 +1782,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1618,6 +1882,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1690,6 +1978,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1766,6 +2078,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1851,6 +2187,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -1947,6 +2307,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2066,6 +2450,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2156,6 +2564,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2307,6 +2739,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2395,6 +2851,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2483,6 +2963,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2578,6 +3082,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2660,6 +3188,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2741,6 +3293,30 @@
               "required": [
                 "ms"
               ],
+              "type": "object"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
               "type": "object"
             }
           },
@@ -2853,6 +3429,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -2938,6 +3538,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3019,6 +3643,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3119,6 +3767,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3219,6 +3891,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3301,6 +3997,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3383,6 +4103,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3643,6 +4387,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3760,6 +4528,30 @@
             "timeout_ms": {
               "minimum": 0,
               "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3868,6 +4660,30 @@
             },
             "wait_until": {
               "type": "string"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -3976,6 +4792,30 @@
             },
             "wait_until": {
               "type": "string"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -4080,6 +4920,30 @@
             },
             "wait_until": {
               "type": "string"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [
@@ -4184,6 +5048,30 @@
             },
             "wait_until": {
               "type": "string"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
             }
           },
           "required": [

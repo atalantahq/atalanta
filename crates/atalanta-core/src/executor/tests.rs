@@ -3645,6 +3645,211 @@ async fn a_crash_does_not_pass_a_negative_assertion_or_the_last_step() {
     assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
 }
 
+#[tokio::test]
+async fn a_tap_runs_when_its_visible_condition_holds() {
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: Some(Selector::Text("Pay".into())),
+        not_visible: None,
+        platform: None,
+    });
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(r.steps[0].status, StepStatus::Passed);
+    assert_eq!(driver.taps.lock().unwrap().len(), 1, "tap should have run");
+    assert!(
+        driver.finds.load(Ordering::SeqCst) > 0,
+        "condition looked for Pay"
+    );
+}
+
+#[tokio::test]
+async fn a_tap_is_skipped_when_its_visible_condition_times_out() {
+    let driver = ScriptDriver::new(vec![node("p", "Other", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(10_000), "app");
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: Some(Selector::Text("Pay".into())),
+        not_visible: None,
+        platform: None,
+    });
+    let start = Instant::now();
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(
+        r.status,
+        TestStatus::Passed,
+        "a skipped when-step does not fail the test"
+    );
+    assert_eq!(r.steps[0].status, StepStatus::Skipped);
+    assert_eq!(
+        driver.taps.lock().unwrap().len(),
+        0,
+        "no tap when the condition never holds"
+    );
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "the when-wait is WHEN_WAIT_MS, not the step timeout: {:?}",
+        start.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn not_visible_when_runs_when_gone_and_skips_when_present() {
+    // notVisible holds when the element is absent. Pay is on screen; "Gone"
+    // is not, so the condition holds and the tap runs.
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: None,
+        not_visible: Some(Selector::Text("Gone".into())),
+        platform: None,
+    });
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed);
+    assert_eq!(r.steps[0].status, StepStatus::Passed);
+    assert_eq!(driver.taps.lock().unwrap().len(), 1);
+
+    // notVisible fails when the element is present -> skipped.
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: None,
+        not_visible: Some(Selector::Text("Pay".into())),
+        platform: None,
+    });
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed);
+    assert_eq!(r.steps[0].status, StepStatus::Skipped);
+    assert_eq!(driver.taps.lock().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn platform_when_skips_on_the_wrong_platform() {
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    assert_eq!(ex.config.platform, Some(Platform::Android));
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: None,
+        not_visible: None,
+        platform: Some(Platform::Ios),
+    });
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed);
+    assert_eq!(r.steps[0].status, StepStatus::Skipped);
+    // The platform mismatch short-circuits: no element lookup at all.
+    assert_eq!(driver.finds.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn two_taps_sharing_a_when_flow_block_are_both_skipped_when_absent() {
+    let cond = Condition {
+        visible: Some(Selector::Text("Gone".into())),
+        not_visible: None,
+        platform: None,
+    };
+    let mut s1 = step(tap("Pay"));
+    s1.modifiers.when_flows = vec![(1, cond.clone())];
+    let mut s2 = step(tap("Pay"));
+    s2.modifiers.when_flows = vec![(1, cond)];
+    let s3 = step(tap("Pay"));
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let r = ex
+        .execute_test(&test_case(vec![s1, s2, s3]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed);
+    assert_eq!(r.steps[0].status, StepStatus::Skipped);
+    assert_eq!(r.steps[1].status, StepStatus::Skipped);
+    assert_eq!(
+        r.steps[2].status,
+        StepStatus::Passed,
+        "a plain tap still runs"
+    );
+    assert_eq!(driver.taps.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_when_flow_block_is_decided_once_even_if_the_element_disappears() {
+    fn remove_banner(screen: &mut Element) {
+        screen
+            .children
+            .retain(|c| c.text.as_deref() != Some("Banner"));
+    }
+    let driver = ScriptDriver::new(vec![node("b", "Banner", 0), node("p", "Pay", 0)]);
+    let driver = driver.after(2, remove_banner);
+    let cond = Condition {
+        visible: Some(Selector::Text("Banner".into())),
+        not_visible: None,
+        platform: None,
+    };
+    let mut s1 = step(tap("Pay"));
+    s1.modifiers.when_flows = vec![(1, cond.clone())];
+    let mut s2 = step(tap("Pay"));
+    s2.modifiers.when_flows = vec![(1, cond)];
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let r = ex
+        .execute_test(&test_case(vec![s1, s2]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(r.steps[0].status, StepStatus::Passed);
+    assert_eq!(
+        r.steps[1].status,
+        StepStatus::Passed,
+        "decided once: the second still runs"
+    );
+    assert_eq!(driver.taps.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn an_infrastructure_error_in_a_when_lookup_fails_the_step_instead_of_skipping() {
+    let driver = ScriptDriver::new(vec![node("p", "Pay", 0)]);
+    driver.lose_after.store(1, Ordering::SeqCst);
+    let mut ex = TestExecutor::new(&driver, config(1000), "app");
+    let mut s = step(tap("Pay"));
+    s.modifiers.when = Some(Condition {
+        visible: Some(Selector::Text("Pay".into())),
+        not_visible: None,
+        platform: None,
+    });
+    let r = ex
+        .execute_test(&test_case(vec![s]), "d", "app")
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Failed);
+    assert_eq!(
+        r.steps[0].status,
+        StepStatus::Failed,
+        "{:?}",
+        r.error_message
+    );
+    assert!(
+        r.error_message.unwrap().contains("device offline"),
+        "infrastructure error should surface, not a skip"
+    );
+}
+
 fn visible(text: &str) -> Action {
     Action::AssertVisible {
         selector: Selector::Text(text.into()),

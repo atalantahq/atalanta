@@ -6,7 +6,8 @@ use std::collections::HashMap;
 
 use atalanta_common::{
     validate_launch_arg_name, Action, AtalantaError, Direction, Flow, Key, LaunchArg, LaunchArgs,
-    NaturalKind, Result, Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase, TestSuite,
+    NaturalKind, Platform, Result, Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase,
+    TestSuite,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -426,6 +427,11 @@ impl<'de> Visitor<'de> for DslStepVisitor {
                         }
                     };
                 }
+                "when" => {
+                    once("when")?;
+                    let v: ConditionDsl = map.next_value()?;
+                    modifiers.when = Some(v.into_condition("when").map_err(de::Error::custom)?);
+                }
                 action_key => {
                     // Decided by the key alone, so an unknown modifier gets
                     // the same error before or after the action (VEL-217).
@@ -545,9 +551,10 @@ pub const MODIFIER_KEYS: &[&str] = &[
     "optional",
     "appInFront",
     "checkpoint",
+    "when",
 ];
 const MODIFIERS_HELP: &str =
-    "timeoutMs, settle, optional, force, appInFront, checkpoint, and data/waitUntil on natural-language steps";
+    "timeoutMs, settle, optional, force, appInFront, checkpoint, when, and data/waitUntil on natural-language steps";
 
 /// A `true`/`false` step modifier.
 fn flag<'de, A: MapAccess<'de>>(map: &mut A, key: &str) -> std::result::Result<bool, A::Error> {
@@ -1143,6 +1150,52 @@ struct SelectorDsl {
     contains_child: Option<Box<SelectorDsl>>,
     #[serde(default)]
     child_of: Option<Box<SelectorDsl>>,
+}
+
+/// A `when:` or `while:` condition: `visible`, `notVisible` (selectors) and
+/// `platform`, any of them, all of which must hold.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ConditionDsl {
+    #[serde(default)]
+    visible: Option<SelectorDsl>,
+    #[serde(default)]
+    not_visible: Option<SelectorDsl>,
+    #[serde(default)]
+    platform: Option<String>,
+}
+
+impl ConditionDsl {
+    fn into_condition(self, key: &str) -> std::result::Result<atalanta_common::Condition, String> {
+        let platform = match self
+            .platform
+            .as_deref()
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            None => None,
+            Some("android") => Some(Platform::Android),
+            Some("ios") => Some(Platform::Ios),
+            Some("web") => Some(Platform::Web),
+            Some(other) => {
+                return Err(format!(
+                    "`{key}.platform` is android, ios or web, not `{other}`"
+                ))
+            }
+        };
+        let cond = atalanta_common::Condition {
+            visible: self.visible.map(SelectorDsl::into_selector).transpose()?,
+            not_visible: self
+                .not_visible
+                .map(SelectorDsl::into_selector)
+                .transpose()?,
+            platform,
+        };
+        if cond == atalanta_common::Condition::default() {
+            return Err(format!("`{key}` needs visible, notVisible or platform"));
+        }
+        Ok(cond)
+    }
 }
 
 /// A selector written as the DSL's flat map (`{ role: button, name: Pay,
@@ -2704,6 +2757,55 @@ tests:
         assert!(err.contains("`optional` takes true or false"), "{err}");
         let err = one_full_step("tap: { text: a }\n        force: true\n        force: false")
             .unwrap_err();
+        assert!(err.contains("given twice"), "{err}");
+    }
+
+    #[test]
+    fn when_modifier_parses() {
+        // `when: { visible: { text: Pay } }` on a tap step.
+        let s =
+            one_full_step("tap: { text: Pay }\n        when: { visible: { text: Pay } }").unwrap();
+        let cond = s.modifiers.when.unwrap();
+        assert_eq!(
+            cond.visible,
+            Some(atalanta_common::Selector::Text("Pay".into()))
+        );
+        assert!(cond.not_visible.is_none());
+        assert_eq!(cond.platform, None);
+        // `when: { notVisible: { text: Error }, platform: ios }`.
+        let s = one_full_step(
+            "tap: { text: Pay }\n        when: { notVisible: { text: Error }, platform: ios }",
+        )
+        .unwrap();
+        let cond = s.modifiers.when.unwrap();
+        assert_eq!(
+            cond.not_visible,
+            Some(atalanta_common::Selector::Text("Error".into()))
+        );
+        assert_eq!(cond.platform, Some(atalanta_common::Platform::Ios));
+        // `when` as a step modifier alongside `runFlow: f` (shorthand) parses.
+        let s = one_full_step("runFlow: login\n        when: { visible: { text: Pay } }").unwrap();
+        assert!(matches!(s.action, atalanta_common::Action::RunFlow { .. }));
+        assert!(s.modifiers.when.is_some());
+        // `when: {}` needs visible, notVisible or platform.
+        let err = one_full_step("tap: { text: a }\n        when: {}").unwrap_err();
+        assert!(
+            err.contains("needs visible, notVisible or platform"),
+            "{err}"
+        );
+        // `shown:` is not a condition field.
+        let err =
+            one_full_step("tap: { text: a }\n        when: { shown: { text: a } }").unwrap_err();
+        assert!(err.contains("shown"), "{err}");
+        // `platform: windows` is not android, ios or web.
+        let err =
+            one_full_step("tap: { text: a }\n        when: { platform: windows }").unwrap_err();
+        assert!(err.contains("is android, ios or web"), "{err}");
+        // `when` given twice fails.
+        let err = one_full_step(
+            "tap: { text: a }\n        when: { visible: { text: a } }\n        when: { visible: { text: b } }",
+        )
+        .unwrap_err();
         assert!(err.contains("given twice"), "{err}");
     }
 

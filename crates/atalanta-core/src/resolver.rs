@@ -180,6 +180,12 @@ fn resolve_steps<'a>(
                     *blocks += 1;
                     (*blocks, flow.id.clone())
                 });
+                // `when:` on runFlow: one block, its condition checked once
+                // before its first step.
+                let when_block = step.modifiers.when.clone().map(|c| {
+                    *blocks += 1;
+                    (*blocks, c)
+                });
                 // The runFlow step's own `timeoutMs` and `settle:` reach the
                 // steps it inlines, unless a step sets its own (VEL-216:
                 // they were accepted and silently dropped).
@@ -193,6 +199,9 @@ fn resolve_steps<'a>(
                     if let Some(b) = &block {
                         // Outermost first: nested blocks were added already.
                         s.modifiers.optional_flows.insert(0, b.clone());
+                    }
+                    if let Some(b) = &when_block {
+                        s.modifiers.when_flows.insert(0, b.clone());
                     }
                 }
                 if resolved.len() + inner.len() > MAX_EXPANDED_STEPS {
@@ -390,6 +399,181 @@ mod tests {
         // outer = 2 (numbered after the inner block it holds), the inner
         // run inside it = 1, the second inner run = 3.
         assert_eq!(blocks, vec![vec![2], vec![2, 1], vec![2], vec![3], vec![]]);
+    }
+
+    #[test]
+    fn when_run_flow_gives_each_inlined_step_one_when_flow_block() {
+        let flow = |id: &str, sel: &str| Flow {
+            id: id.to_string(),
+            steps: vec![step(Action::Tap {
+                selector: Selector::Text(sel.to_string()),
+            })],
+        };
+        let mut call = step(Action::RunFlow {
+            flow_id: "promo".to_string(),
+            env: Default::default(),
+        });
+        call.modifiers.when = Some(atalanta_common::Condition {
+            visible: Some(Selector::Text("Pay".into())),
+            not_visible: None,
+            platform: None,
+        });
+        let suite = TestSuite {
+            app_id: "a".to_string(),
+            config: SuiteConfig::default(),
+            flows: vec![flow("promo", "Close")],
+            tests: vec![TestCase {
+                name: "t".to_string(),
+                tags: vec![],
+                isolated: false,
+                depends_on: vec![],
+                steps: vec![call],
+                description: None,
+                verify: None,
+            }],
+        };
+        let resolved = resolve_flows(&suite).unwrap();
+        let steps = &resolved[0].steps;
+        assert_eq!(steps.len(), 1);
+        let m = &steps[0].modifiers;
+        // One when_flows entry, carrying the condition; the step's own when stays empty.
+        assert_eq!(m.when_flows.len(), 1);
+        assert_eq!(m.when_flows[0].0, 1);
+        assert_eq!(
+            m.when_flows[0].1.visible,
+            Some(Selector::Text("Pay".into()))
+        );
+        assert_eq!(m.when, None);
+    }
+
+    #[test]
+    fn nested_when_run_flows_are_outermost_first() {
+        // Flow "outer" inlines flow "inner" with a `when:`; the test calls
+        // "outer" with its own `when:`.
+        let mut inner_call = step(Action::RunFlow {
+            flow_id: "inner".to_string(),
+            env: Default::default(),
+        });
+        inner_call.modifiers.when = Some(atalanta_common::Condition {
+            visible: Some(Selector::Text("Close".into())),
+            not_visible: None,
+            platform: None,
+        });
+        let mut outer_body = vec![step(Action::Tap {
+            selector: Selector::Text("A".into()),
+        })];
+        outer_body.push(inner_call);
+        let flows = vec![
+            Flow {
+                id: "outer".to_string(),
+                steps: outer_body,
+            },
+            Flow {
+                id: "inner".to_string(),
+                steps: vec![step(Action::Tap {
+                    selector: Selector::Text("B".into()),
+                })],
+            },
+        ];
+        let mut outer_call = step(Action::RunFlow {
+            flow_id: "outer".to_string(),
+            env: Default::default(),
+        });
+        outer_call.modifiers.when = Some(atalanta_common::Condition {
+            visible: Some(Selector::Text("Pay".into())),
+            not_visible: None,
+            platform: None,
+        });
+        let suite = TestSuite {
+            app_id: "a".to_string(),
+            config: SuiteConfig::default(),
+            flows,
+            tests: vec![TestCase {
+                name: "t".to_string(),
+                tags: vec![],
+                isolated: false,
+                depends_on: vec![],
+                steps: vec![outer_call],
+                description: None,
+                verify: None,
+            }],
+        };
+        let steps = &resolve_flows(&suite).unwrap()[0].steps;
+        let blocks: Vec<Vec<u32>> = steps
+            .iter()
+            .map(|s| s.modifiers.when_flows.iter().map(|b| b.0).collect())
+            .collect();
+        // outer block = 2 (added after inner's block = 1), inner's steps carry
+        // both, outermost first.
+        assert_eq!(blocks, vec![vec![2], vec![2, 1]]);
+    }
+
+    #[test]
+    fn optional_and_when_run_flows_get_different_block_ids() {
+        let flow = |id: &str, sel: &str| Flow {
+            id: id.to_string(),
+            steps: vec![step(Action::Tap {
+                selector: Selector::Text(sel.to_string()),
+            })],
+        };
+        let mut optional = step(Action::RunFlow {
+            flow_id: "promo".to_string(),
+            env: Default::default(),
+        });
+        optional.modifiers.optional = true;
+        let mut when_call = step(Action::RunFlow {
+            flow_id: "promo".to_string(),
+            env: Default::default(),
+        });
+        when_call.modifiers.when = Some(atalanta_common::Condition {
+            visible: Some(Selector::Text("Pay".into())),
+            not_visible: None,
+            platform: None,
+        });
+        let suite = TestSuite {
+            app_id: "a".to_string(),
+            config: SuiteConfig::default(),
+            flows: vec![flow("promo", "Close")],
+            tests: vec![TestCase {
+                name: "t".to_string(),
+                tags: vec![],
+                isolated: false,
+                depends_on: vec![],
+                steps: vec![optional, when_call],
+                description: None,
+                verify: None,
+            }],
+        };
+        let steps = &resolve_flows(&suite).unwrap()[0].steps;
+        // Each runFlow block gets its own id; both blocks contain the same inlined
+        // step (from flow "promo"), which therefore carries both ids.
+        let ids: Vec<Vec<u32>> = steps
+            .iter()
+            .map(|s| {
+                s.modifiers
+                    .when_flows
+                    .iter()
+                    .map(|b| b.0)
+                    .chain(s.modifiers.optional_flows.iter().map(|b| b.0))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(ids, vec![vec![1], vec![2]]);
+        assert_eq!(
+            steps[0].modifiers.optional_flows,
+            vec![(1, "promo".to_string())]
+        );
+        assert_eq!(
+            steps[1].modifiers.when_flows,
+            vec![(
+                2,
+                atalanta_common::Condition {
+                    visible: Some(Selector::Text("Pay".into())),
+                    not_visible: None,
+                    platform: None,
+                }
+            )]
+        );
     }
 
     #[test]

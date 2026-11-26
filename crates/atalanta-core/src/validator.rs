@@ -548,6 +548,11 @@ fn validate_step(
     step_index: usize,
     flow_ids: &HashSet<&str>,
 ) -> Result<()> {
+    if let Some(cond) = &step.modifiers.when {
+        for sel in [&cond.visible, &cond.not_visible].into_iter().flatten() {
+            validate_selector(sel, context_name, step_index)?;
+        }
+    }
     match &step.action {
         Action::MockRequest { rule } => {
             let bodies = [

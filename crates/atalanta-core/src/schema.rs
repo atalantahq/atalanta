@@ -357,6 +357,21 @@ fn mock_rule() -> Value {
     )
 }
 
+/// A `when:` / `while:` condition: every part given must hold.
+fn condition_schema(description: &str) -> Value {
+    json!({
+        "type": "object",
+        "description": description,
+        "properties": {
+            "visible": { "$ref": "#/definitions/selector" },
+            "notVisible": { "$ref": "#/definitions/selector" },
+            "platform": { "enum": ["android", "ios", "web", "Android", "iOS", "Web"] }
+        },
+        "minProperties": 1,
+        "additionalProperties": false
+    })
+}
+
 fn step() -> Value {
     let variants: Vec<Value> = ACTIONS
         .iter()
@@ -384,6 +399,9 @@ fn step() -> Value {
                 "type": "boolean",
                 "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it"
             });
+            props["when"] = condition_schema(
+                "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+            );
             if FORCE.contains(a) {
                 props["force"] = json!({
                     "type": "boolean",

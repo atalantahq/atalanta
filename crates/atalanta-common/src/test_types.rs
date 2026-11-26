@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Action, Platform};
+use crate::types::{Action, Platform, Selector};
 
 /// A single step in a test or flow.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +24,7 @@ pub struct Step {
 }
 
 /// Per-step switches written beside the action.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StepModifiers {
     /// `force: true`: act without the actionability checks (stable bounds,
@@ -46,6 +46,10 @@ pub struct StepModifiers {
     /// (`checkpoint: true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint: Option<String>,
+    /// `when:` the step runs only if this holds, checked just before it;
+    /// otherwise it is skipped, which is no failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Condition>,
     /// Set by flow resolution, never written in YAML: the `optional: true`
     /// `runFlow` blocks this inlined step belongs to, outermost first, as
     /// (block id, flow id). The first failure inside such a block skips
@@ -53,11 +57,45 @@ pub struct StepModifiers {
     /// Maestro's optional subflow does (D-12, review M2).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub optional_flows: Vec<(u32, String)>,
+    /// Set by flow resolution, never written in YAML: the `runFlow` blocks
+    /// with a `when:` this inlined step belongs to, outermost first, as
+    /// (block id, condition). A block's condition is checked once, before
+    /// its first step, and decides for all of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub when_flows: Vec<(u32, Condition)>,
 }
 
 impl StepModifiers {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+/// A `when:` or `while:` condition. Every part given must hold.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Condition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<Selector>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_visible: Option<Selector>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<Platform>,
+}
+
+impl std::fmt::Display for Condition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut parts = Vec::new();
+        if let Some(s) = &self.visible {
+            parts.push(format!("visible {s}"));
+        }
+        if let Some(s) = &self.not_visible {
+            parts.push(format!("notVisible {s}"));
+        }
+        if let Some(p) = self.platform {
+            parts.push(format!("platform {p}"));
+        }
+        write!(f, "{}", parts.join(" and "))
     }
 }
 

@@ -43,6 +43,15 @@ fn lint_steps(steps: &[atalanta_common::Step], name: &str, diagnostics: &mut Vec
         // Every selector the step uses, `within:` containers included, and
         // every selector nested in them (VEL-207: only the top one was seen).
         let mut all = step_selectors(&step.action);
+        // A `when:` condition's selectors (D-13).
+        if let Some(c) = &step.modifiers.when {
+            if let Some(s) = &c.visible {
+                all.push(s);
+            }
+            if let Some(s) = &c.not_visible {
+                all.push(s);
+            }
+        }
         match &step.action {
             Action::ScrollUntilVisible {
                 within: Some(w), ..

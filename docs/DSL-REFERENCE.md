@@ -42,6 +42,7 @@ Modifiers:
 - `optional`: boolean - A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it.
 - `settle`: one of `none`, `off`, `auto` or map: `capMs`?, `quietMs`?, `reactionMs`? - This step's settle: none (act and move on), auto, or its own timings.
 - `timeoutMs`: integer ≥ 0.
+- `when`: map: `notVisible`?, `platform`?, `visible`? - Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow.
 - `force`: boolean - Act without the actionability checks (stable, enabled, hit target). Only on `tap`, `doubleTap`, `longPress`, `inputText`, `clearText`, `do`, `act`.
 - `appInFront`: boolean - false: may pass while another app is in front. Only on `assertNotVisible`.
 - `data`: string or map: `value`. Only on `do`, `act`, `assert`, `expect`.

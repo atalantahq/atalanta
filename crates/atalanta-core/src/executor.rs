@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use atalanta_common::live_events;
 use atalanta_common::natural::{NaturalStep, NaturalStepResolver, PendingPlan};
 use atalanta_common::{
-    Action, AtalantaError, Direction, Element, NaturalKind, Platform, PlatformDriver,
+    Action, AtalantaError, Condition, Direction, Element, NaturalKind, Platform, PlatformDriver,
     ResourceDelta, Result, Selector, Step, StepResult, StepStatus, SuiteConfig, TestCase,
     TestResult, TestStatus,
 };
@@ -33,6 +33,8 @@ use screenshot::in_ci_env;
 
 /// How long an `exec` step may run without its own `timeoutMs`.
 const EXEC_TIMEOUT_MS: u64 = 60_000;
+/// How long a `when:` or `while:` looks for its element before it decides.
+const WHEN_WAIT_MS: u64 = 1_000;
 /// `drag`: the hold before moving (past the platforms' long-press time,
 /// about 500 ms) and the move itself.
 const DRAG_HOLD_MS: u64 = 700;
@@ -106,6 +108,9 @@ pub struct TestExecutor<'a> {
     suite_file: Option<String>,
     /// The running step's `appInFront` (D-2).
     step_app_in_front: Option<bool>,
+    /// The `when:` runFlow blocks of this test decided so far (block id,
+    /// whether it runs).
+    when_decided: HashMap<u32, bool>,
     /// This test left the suite's app on purpose (openLink/goto, another
     /// app's launchApp, the home key) and hasn't launched it since: a
     /// negative check off-app is then expected (D-2).
@@ -368,6 +373,7 @@ impl<'a> TestExecutor<'a> {
             heal_mode,
             suite_file: None,
             step_app_in_front: None,
+            when_decided: HashMap::new(),
             app_switched: false,
             step_sync_before: None,
             held_shots: Vec::new(),
@@ -690,6 +696,7 @@ impl<'a> TestExecutor<'a> {
         self.http = None;
         self.captured.clear();
         self.liveness_seen = None;
+        self.when_decided.clear();
         self.sticky_crash = None;
         // Nothing found by an earlier test describes this one's screen.
         self.selector_engine.invalidate_cache();
@@ -1312,6 +1319,19 @@ impl<'a> TestExecutor<'a> {
             }
         };
         let step = bound.as_ref().unwrap_or(step);
+        if let Some(cond) = self.when_unmet(step, device_id).await? {
+            return Ok(StepResult {
+                step_index,
+                action_name: format!("{} (skipped: when {cond})", action_name(&step.action)),
+                status: StepStatus::Skipped,
+                duration: step_start.elapsed(),
+                screenshot: None,
+                error_message: None,
+                resource_delta: None,
+                settle_ms: None,
+                source: step.source.clone(),
+            });
+        }
         // Every step reads the screen afresh. The cache is only checked by
         // "is it still there", which a moved element passes: a `tap` after an
         // `assertVisible` of the same selector used the bounds from before a
@@ -1601,6 +1621,79 @@ impl<'a> TestExecutor<'a> {
 
     fn assertion_deadline(&self) -> Instant {
         deadline_in(self.element_timeout_ms())
+    }
+
+    /// The `when:` that keeps `step` from running, if any: its `runFlow`
+    /// blocks' (each decided once, outermost first), then its own.
+    async fn when_unmet(&mut self, step: &Step, device_id: &str) -> Result<Option<Condition>> {
+        for (block, cond) in &step.modifiers.when_flows {
+            let runs = match self.when_decided.get(block) {
+                Some(runs) => *runs,
+                None => {
+                    let runs = self.condition_holds(device_id, cond).await?;
+                    self.when_decided.insert(*block, runs);
+                    runs
+                }
+            };
+            if !runs {
+                return Ok(Some(cond.clone()));
+            }
+        }
+        match &step.modifiers.when {
+            Some(cond) if !self.condition_holds(device_id, cond).await? => Ok(Some(cond.clone())),
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether every part of `cond` holds. A selector is looked for up to
+    /// `WHEN_WAIT_MS`, never the step timeout; `notVisible` is the exact
+    /// opposite of `visible`.
+    pub(crate) async fn condition_holds(
+        &mut self,
+        device_id: &str,
+        cond: &Condition,
+    ) -> Result<bool> {
+        if let Some(p) = cond.platform {
+            if self
+                .config
+                .platform
+                .unwrap_or(Platform::of_device_id(device_id))
+                != p
+            {
+                return Ok(false);
+            }
+        }
+        if let Some(sel) = &cond.visible {
+            if !self.visible_soon(device_id, sel).await? {
+                return Ok(false);
+            }
+        }
+        if let Some(sel) = &cond.not_visible {
+            if self.visible_soon(device_id, sel).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    async fn visible_soon(&mut self, device_id: &str, selector: &Selector) -> Result<bool> {
+        let deadline = deadline_in(WHEN_WAIT_MS);
+        let mut poll = Duration::from_millis(100);
+        loop {
+            match self
+                .selector_engine
+                .find_element_no_heal(self.driver, device_id, selector)
+                .await
+            {
+                Ok(el) if self.driver.is_element_visible(device_id, &el).await? => return Ok(true),
+                Ok(_) => {}
+                Err(e) if is_infrastructure(&e) || is_crash(&e) || is_config(&e) => return Err(e),
+                Err(_) => {}
+            }
+            if !self.poll_pause(&mut poll, deadline).await {
+                return Ok(false);
+            }
+        }
     }
 
     /// `step` with the captured `${NAME}`s filled in, or `None` when it has
