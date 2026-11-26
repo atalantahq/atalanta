@@ -7,7 +7,8 @@
 #
 #   bench/head-to-head/run.sh [-n RUNS] [-d SERIAL] [-o OUT_DIR]
 #
-# Environment overrides: ATALANTA_BIN, MAESTRO_BIN, MAESTRO_VERSION, API_LEVEL.
+# Environment overrides: ATALANTA_BIN, MAESTRO_BIN, MAESTRO_VERSION, API_LEVEL,
+# MAESTRO_RUNNER_BIN. maestro-runner is timed too when it is installed.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +19,7 @@ DEVICE="${ANDROID_SERIAL:-}"
 OUT=""
 ATALANTA_BIN="${ATALANTA_BIN:-$REPO/target/release/atalanta}"
 MAESTRO_BIN="${MAESTRO_BIN:-maestro}"
+MAESTRO_RUNNER_BIN="${MAESTRO_RUNNER_BIN:-maestro-runner}"
 MAESTRO_VERSION="${MAESTRO_VERSION:-2.3.0}"   # pinned; change only on purpose
 API_LEVEL="${API_LEVEL:-34}"
 APP_ID="com.android.settings"
@@ -58,6 +60,14 @@ got_maestro="$("$MAESTRO_BIN" --version 2>/dev/null | tail -1 | tr -d '[:space:]
 [[ "$got_maestro" == "$MAESTRO_VERSION" ]] \
   || die "Maestro $got_maestro installed, the benchmark pins $MAESTRO_VERSION (or set MAESTRO_VERSION to compare on purpose)"
 
+TOOLS=(atalanta maestro)
+if command -v "$MAESTRO_RUNNER_BIN" >/dev/null; then
+  TOOLS+=(maestro_runner)
+  got_runner="$("$MAESTRO_RUNNER_BIN" --version 2>/dev/null | head -1 || true)"
+else
+  log "maestro-runner not on PATH, skipping it"
+fi
+
 if [[ -z "$DEVICE" ]]; then
   online="$(adb devices | awk 'NR>1 && $2=="device" {print $1}')"
   count="$(printf '%s\n' "$online" | grep -c . || true)"
@@ -85,6 +95,7 @@ echo "phase,iteration,order,tool,wall_ms,exit_code,device,api,started_at" > "$CS
   echo "host=$(uname -sm)"
   echo "atalanta=$ATALANTA_VERSION ($ATALANTA_BIN)"
   echo "maestro=$got_maestro"
+  [[ " ${TOOLS[*]} " == *" maestro_runner "* ]] && echo "maestro-runner=$got_runner"
   echo "device=$DEVICE model=$model abi=$abi api=$api"
   echo "runs=$RUNS"
 } > "$OUT/env.txt"
@@ -123,6 +134,11 @@ run_maestro() {    # $1 = log/artifact tag
     --format junit --output "$OUT/artifacts/$1.xml"
 }
 
+run_maestro_runner() {    # $1 = log/artifact tag
+  "$MAESTRO_RUNNER_BIN" --platform android --device "$DEVICE" test "$MAESTRO_FLOW" \
+    --output "$OUT/artifacts/$1"
+}
+
 # Time one run and append it to the CSV. $1 phase, $2 iteration, $3 order, $4 tool
 timed() {
   local phase="$1" iter="$2" order="$3" tool="$4" tag start end rc
@@ -143,15 +159,16 @@ timed() {
 # --------------------------------------------------------------------- runs
 # Warm-up: one run of each tool, recorded as phase=warmup and ignored by
 # summarize.py (Maestro installs its driver APKs, Atalanta its tree server).
-timed warmup 0 1 atalanta
-timed warmup 0 2 maestro
+for t in "${!TOOLS[@]}"; do
+  timed warmup 0 "$((t + 1))" "${TOOLS[t]}"
+done
 
-# Measured: N iterations, the order flipping every iteration (V,M then M,V)
-# so neither tool always runs second on a warmer device.
+# Measured: N iterations, the order rotating every iteration so no tool always
+# runs on a device another one just warmed.
 for (( i = 1; i <= RUNS; i++ )); do
-  if (( i % 2 == 1 )); then first=atalanta second=maestro; else first=maestro second=atalanta; fi
-  timed measured "$i" 1 "$first"
-  timed measured "$i" 2 "$second"
+  for (( k = 0; k < ${#TOOLS[@]}; k++ )); do
+    timed measured "$i" "$((k + 1))" "${TOOLS[(k + i - 1) % ${#TOOLS[@]}]}"
+  done
 done
 
 reset_device

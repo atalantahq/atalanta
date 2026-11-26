@@ -37,6 +37,7 @@ That is what a developer or a CI job waits for.
   (Google APIs image, so the Settings home lists "Network & internet").
   The earlier measurement used an arm64 image on Apple Silicon, headless.
   Pass `-d SERIAL` when more than one device is attached.
+- **maestro-runner** (optional): if `maestro-runner` is on `PATH` (or `MAESTRO_RUNNER_BIN` points at it), `run.sh` also times it on the Maestro flow, as `maestro_runner` in the CSV. It is skipped when not installed. This path has not been run yet.
 - **The Settings app** (`com.android.settings`), which the image ships.
 - `adb`, `python3` and `bash`. Bash 3.2 is fine; `perl` is used for timing there.
 
@@ -70,7 +71,8 @@ Each run directory (`results/<stamp>/` by default) holds:
    ignored by `summarize.py`.
 3. **N=5 alternating runs.** Iteration 1 runs Atalanta then Maestro, iteration
    2 Maestro then Atalanta, and so on, so neither tool always runs on the
-   device the other just warmed.
+   device the other just warmed. With maestro-runner installed the
+   order rotates through all three.
 4. **Same starting state before every run**: animation scales reset to 1.0,
    Settings force-stopped, home screen, 2 s idle.
 5. **Animations as each tool sets them.** Atalanta turns system animations off
