@@ -28,6 +28,9 @@ smoke/feature suites instead of the OS Settings app. Built without Gradle using
 TARGET_SDK=36 ./build.sh   # -> build/atalanta-testbed-target36.apk
 ```
 
+Builds are signed with `~/.atalanta/testbed-debug.keystore`, created on the first build, so
+`adb install -r` works over an earlier build.
+
 The target-36 variant gets Android 16's behaviour for apps that target it:
 edge to edge with no opt-out, and back delivered as a back callback instead
 of `KEYCODE_BACK`. `TestbedApp` pads every screen by its window insets, as

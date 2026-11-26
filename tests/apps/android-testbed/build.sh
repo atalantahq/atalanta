@@ -55,18 +55,23 @@ javac --release 11 -cp "$ANDROID_JAR:$W/rjava" -d "$W/classes" \
 
 "$ZIPALIGN" -f 4 "$W/base.apk" "$W/aligned.apk"
 
-keytool -genkeypair \
-    -alias testbed \
-    -storepass android \
-    -keypass android \
-    -keyalg RSA \
-    -keysize 2048 \
-    -validity 10000 \
-    -dname "CN=Atalanta Testbed" \
-    -keystore "$W/debug.keystore"
+# One key for every build, so `adb install -r` works over an earlier one.
+KEYSTORE="${TESTBED_KEYSTORE:-$HOME/.atalanta/testbed-debug.keystore}"
+if [ ! -e "$KEYSTORE" ]; then
+    mkdir -p "$(dirname "$KEYSTORE")"
+    keytool -genkeypair \
+        -alias testbed \
+        -storepass android \
+        -keypass android \
+        -keyalg RSA \
+        -keysize 2048 \
+        -validity 10000 \
+        -dname "CN=Atalanta Testbed" \
+        -keystore "$KEYSTORE"
+fi
 
 "$APKSIGNER" sign \
-    --ks "$W/debug.keystore" \
+    --ks "$KEYSTORE" \
     --ks-pass pass:android \
     --key-pass pass:android \
     --out "build/$APK" \
