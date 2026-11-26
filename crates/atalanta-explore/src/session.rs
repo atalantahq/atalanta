@@ -871,26 +871,36 @@ fn cycle_key(cycle: &[u64]) -> u64 {
 struct Shot {
     png: Vec<u8>,
     image: Option<Arc<crate::pixels::Image>>,
+    /// The copy with secure fields blacked out, when there were any; code's
+    /// own pixel checks keep `png` and `image`.
+    masked: Option<Vec<u8>>,
 }
 
 impl Shot {
     /// Decode `png` off the async workers.
-    async fn decode(png: Vec<u8>) -> Self {
+    async fn decode(png: Vec<u8>, masked: Option<Vec<u8>>) -> Self {
         let bytes = png.clone();
         let image = tokio::task::spawn_blocking(move || crate::pixels::decode(&bytes))
             .await
             .ok()
             .flatten()
             .map(Arc::new);
-        Self { png, image }
+        Self { png, image, masked }
     }
 
-    /// The copy the model gets: at most [`MAX_SHOT_SIDE`] on its long side.
+    /// The copy the model gets: masked, and at most [`MAX_SHOT_SIDE`] on
+    /// its long side.
     fn for_model(&self) -> Vec<u8> {
-        self.image
-            .as_ref()
-            .and_then(|i| i.downscaled_png(MAX_SHOT_SIDE))
-            .unwrap_or_else(|| self.png.clone())
+        match &self.masked {
+            Some(masked) => {
+                crate::pixels::downscale(masked, MAX_SHOT_SIDE).unwrap_or_else(|| masked.clone())
+            }
+            None => self
+                .image
+                .as_ref()
+                .and_then(|i| i.downscaled_png(MAX_SHOT_SIDE))
+                .unwrap_or_else(|| self.png.clone()),
+        }
     }
 
     /// Whether `now` (a PNG taken after the action) shows a visible change
@@ -1360,6 +1370,14 @@ impl<'a> Run<'a> {
                 return None;
             }
         };
+        let masked = match self.mask(&png, obs).await {
+            Ok(masked) => masked,
+            Err(e) => {
+                let note = format!("screenshot withheld: a secure field is on screen and could not be masked ({e}); planning from the screen list only");
+                self.note_event(turn, note);
+                return None;
+            }
+        };
         // Only a screen whose content the tree can't read is one the model
         // may copy text from under --values-from-screenshots.
         if pixel_only(obs) {
@@ -1370,10 +1388,37 @@ impl<'a> Run<'a> {
         if let Ok(dir) = atalanta_common::env::var("ATALANTA_EXPLORE_SHOTS_DIR") {
             let dir = PathBuf::from(dir);
             if std::fs::create_dir_all(&dir).is_ok() {
-                let _ = std::fs::write(dir.join(format!("turn-{turn:02}.png")), &png);
+                let seen = masked.as_deref().unwrap_or(&png);
+                let _ = std::fs::write(dir.join(format!("turn-{turn:02}.png")), seen);
             }
         }
-        Some(Shot::decode(png).await)
+        Some(Shot::decode(png, masked).await)
+    }
+
+    /// `png` with the secure fields of `obs` blacked out, `None` when it has
+    /// none. Placed against the whole screen, which is what the screenshot
+    /// shows (an iOS observation's rect is the app's frame).
+    async fn mask(
+        &self,
+        png: &[u8],
+        obs: &Observation,
+    ) -> std::result::Result<Option<Vec<u8>>, atalanta_core::mask::MaskError> {
+        if atalanta_core::mask::secure_frames(&obs.root).is_empty() {
+            return Ok(None);
+        }
+        let screen = self
+            .driver
+            .screen_size(&self.opts.device_id)
+            .await
+            .ok()
+            .map(|(width, height)| Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            });
+        atalanta_core::mask::mask_secure_fields(png, &obs.root, screen.as_ref())
+            .map(|m| Some(m.into_owned()))
     }
 
     /// Ask the model for this turn's step. The notes gathered so far go
@@ -2542,7 +2587,18 @@ impl<'a> Run<'a> {
             return None;
         }
         match self.driver.screenshot(&self.opts.device_id).await {
-            Ok(png) => Some(Shot::decode(png).await.for_model()),
+            Ok(png) => match self.mask(&png, obs).await {
+                Ok(masked) => Some(Shot::decode(png, masked).await.for_model()),
+                Err(e) => {
+                    let at = self.at();
+                    self.emit(ExploreEvent::Note {
+                        at_ms: at,
+                        turn: 0,
+                        note: format!("screenshot withheld: a secure field is on screen and could not be masked ({e}); the check sees the screen list only"),
+                    });
+                    None
+                }
+            },
             Err(e) => {
                 // Review 03 M3: the check went blind in silence.
                 let at = self.at();

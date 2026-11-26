@@ -608,6 +608,64 @@ async fn a_screenshot_goes_only_with_a_poor_tree_and_an_image_model() {
     }
 }
 
+fn password_screen(field: Node) -> (FakeApp, &'static str) {
+    let app = FakeApp::new().screen(
+        "login",
+        vec![field.id("pw").color([255, 0, 0]), Node::text(TV, "Sign in")],
+    );
+    let script = r#"{ "steps": [ { "op": "done", "outcome": "giveUp", "reason": "x" } ] }"#;
+    (app, script)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_secure_field_is_blacked_out_in_the_screenshot_the_model_gets() {
+    let (app, script) = password_screen(Node::text("android.widget.EditText", "").obscured());
+    let r = rig(app, script);
+    let mut o = opts("sign in");
+    o.verify = VerifyLevel::Off;
+    o.images = true;
+    r.session(o).run().await.unwrap();
+    let shots = r.planner.seen_images.lock().unwrap();
+    let img = atalanta_explore::pixels::decode(&shots[0]).unwrap();
+    // The field is the first row: y 120..260 of 1920, a quarter in the image.
+    assert_eq!(img.solid_color(0, 26, 270, 44), Some([0, 0, 0]));
+    assert_eq!(img.solid_color(0, 100, 270, 20), Some([255, 255, 255]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_red_field_that_is_not_secure_is_sent_as_it_is() {
+    let (app, script) = password_screen(Node::text("android.widget.EditText", ""));
+    let r = rig(app, script);
+    let mut o = opts("sign in");
+    o.verify = VerifyLevel::Off;
+    o.images = true;
+    r.session(o).run().await.unwrap();
+    let img = atalanta_explore::pixels::decode(&r.planner.seen_images.lock().unwrap()[0]).unwrap();
+    assert_eq!(img.solid_color(0, 31, 270, 30), Some([255, 0, 0]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_secure_field_that_cannot_be_masked_withholds_the_screenshot() {
+    let (app, script) = password_screen(
+        Node::text("android.widget.EditText", "")
+            .obscured()
+            .collapsed(),
+    );
+    let r = rig(app, script);
+    let mut o = opts("sign in");
+    o.verify = VerifyLevel::Off;
+    o.images = true;
+    r.session(o).run().await.unwrap();
+    assert_eq!(*r.planner.seen_shots.lock().unwrap(), vec![false]);
+    assert!(r.planner.seen_images.lock().unwrap().is_empty());
+    assert!(
+        r.event_json()
+            .contains("screenshot withheld: a secure field"),
+        "{}",
+        r.event_json()
+    );
+}
+
 // Benchmark mode (`--benchmark`, `--values-from-goal`, `answer`, `openApp`).
 
 fn bench_opts(goal: &str) -> ExploreOptions {

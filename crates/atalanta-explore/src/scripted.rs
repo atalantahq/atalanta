@@ -148,6 +148,8 @@ pub struct ScriptedPlanner {
     pub seen_history: Mutex<Vec<String>>,
     /// Whether each goal request carried a screenshot.
     pub seen_shots: Mutex<Vec<bool>>,
+    /// The screenshots themselves, as the model would get them.
+    pub seen_images: Mutex<Vec<Vec<u8>>>,
     /// Every goal request's memo, for tests.
     pub seen_memos: Mutex<Vec<String>>,
     /// Every goal request's values list, for tests.
@@ -169,6 +171,7 @@ impl ScriptedPlanner {
             seen_notes: Mutex::new(vec![]),
             seen_history: Mutex::new(vec![]),
             seen_shots: Mutex::new(vec![]),
+            seen_images: Mutex::new(vec![]),
             seen_memos: Mutex::new(vec![]),
             seen_values: Mutex::new(vec![]),
             seen_demos: Mutex::new(vec![]),
@@ -214,6 +217,9 @@ impl NaturalPlanner for ScriptedPlanner {
             .lock()
             .unwrap()
             .push(req.screenshot.is_some());
+        if let Some(shot) = req.screenshot {
+            self.seen_images.lock().unwrap().push(shot.to_vec());
+        }
         self.seen_benchmark
             .lock()
             .unwrap_or_else(|e| e.into_inner())

@@ -18,6 +18,7 @@ pub mod healing;
 pub mod impact;
 #[cfg(not(target_arch = "wasm32"))]
 mod ios_dialog_labels;
+pub mod mask;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native_sync;
 pub mod parser;

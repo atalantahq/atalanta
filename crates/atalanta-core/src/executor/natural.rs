@@ -460,7 +460,13 @@ impl<'a> TestExecutor<'a> {
         // A failed capture leaves the check to the tree alone: say so
         // rather than judging blind in silence (review 03 M3).
         let shot = match self.driver.screenshot(device_id).await {
-            Ok(png) => Some(png),
+            Ok(png) => match crate::mask::mask_secure_fields(&png, &hierarchy, screen.as_ref()) {
+                Ok(masked) => Some(masked.into_owned()),
+                Err(e) => {
+                    tracing::warn!(at, error = %e, "a secure field could not be masked; verifying from the tree only");
+                    None
+                }
+            },
             Err(e) => {
                 tracing::warn!(at, error = %e, "screenshot failed; verifying from the tree only");
                 None

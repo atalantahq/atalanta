@@ -47,6 +47,8 @@ pub struct Node {
     pub color: Option<[u8; 3]>,
     /// A password field (`Element::obscured`).
     pub obscured: bool,
+    /// Reported with a zero height, as a driver reports a frame it lost.
+    pub collapsed: bool,
 }
 
 impl Node {
@@ -61,6 +63,7 @@ impl Node {
             hint: None,
             color: None,
             obscured: false,
+            collapsed: false,
         }
     }
 
@@ -76,6 +79,7 @@ impl Node {
             hint: Some(hint.into()),
             color: None,
             obscured: false,
+            collapsed: false,
         }
     }
 
@@ -124,6 +128,11 @@ impl Node {
     /// A password field: its text is masked.
     pub fn obscured(mut self) -> Self {
         self.obscured = true;
+        self
+    }
+
+    pub fn collapsed(mut self) -> Self {
+        self.collapsed = true;
         self
     }
 }
@@ -356,7 +365,7 @@ impl FakeApp {
                     x: 0,
                     y: 120 + i as i32 * ROW - offset,
                     width: W,
-                    height: ROW - 20,
+                    height: if n.collapsed { 0 } else { ROW - 20 },
                 },
                 enabled: n.enabled,
                 visible: true,

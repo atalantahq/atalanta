@@ -347,13 +347,13 @@ impl VisualEngine {
 pub const MAX_PNG_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// A decoded image as 8-bit RGBA.
-struct Rgba {
-    width: u32,
-    height: u32,
-    data: Vec<u8>,
+pub(crate) struct Rgba {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) data: Vec<u8>,
 }
 
-fn decode(png_bytes: &[u8]) -> Result<Rgba> {
+pub(crate) fn decode(png_bytes: &[u8]) -> Result<Rgba> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
     // Palette / 16-bit / grayscale all normalize to 8-bit with an alpha channel.
     decoder.set_transformations(
@@ -394,7 +394,7 @@ fn decode(png_bytes: &[u8]) -> Result<Rgba> {
     })
 }
 
-fn encode(img: &Rgba) -> Option<Vec<u8>> {
+pub(crate) fn encode(img: &Rgba) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, img.width, img.height);
     encoder.set_color(png::ColorType::Rgba);

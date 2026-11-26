@@ -75,7 +75,9 @@ check.
 The npm launcher starts the installed binary and makes no request of its own.
 
 **Screenshots.** Pixels cannot be redacted. A screenshot sent to a provider
-shows whatever the app shows.
+shows whatever the app shows, except fields the platform reports as secure
+(password fields), which are blacked out first. When such a field is on
+screen and can't be masked, no screenshot is sent.
 
 - `verify:` checks send one unless `images: false` or `ATALANTA_NL_IMAGES=0`.
 - `explore` sends one when the screen lists fewer than four elements (the
@@ -432,8 +434,15 @@ use.
 - *`verify:` checks* also send a **screenshot** unless `images: false` or
   `ATALANTA_NL_IMAGES=0`.
 - Screenshots are pixels and are **not redacted**: whatever the app shows,
-  such as names, emails, balances or an unmasked field, goes to the
-  provider.
+  such as names, emails or balances, goes to the provider. The one
+  exception is a secure text field (`Element::obscured`: Android
+  `password`, iOS `SecureTextField`, `<input type="password">`), which is
+  painted black in every screenshot sent to a model (`verify:`, `explore`,
+  the MCP `screenshot` tool; `crates/atalanta-core/src/mask.rs`). This
+  fails closed: if a secure field is listed but its frame or the screen size
+  is missing, or the image can't be decoded, the screenshot is withheld and
+  the model works from the element list. A secret in a field that doesn't
+  report itself as secure is not masked.
 - Model output is never used directly as a selector or a typed value. The
   planner returns an operation and an element number, values are referenced
   by `${VAR}` name, and `grounding.rs` builds and checks the selector in
@@ -454,7 +463,8 @@ shorter than 8 characters are masked only as whole words.
 
 **Residual risks.**
 
-- **A-1:** screenshots, videos and the text of non-secret fields are not
+- **A-1:** screenshots (apart from secure fields in those sent to a model),
+  videos and the text of non-secret fields are not
   redacted, in model requests or in artifacts. Use test accounts and test
   data.
 - **A-2:** a secret held in a variable whose name doesn't look secret (for

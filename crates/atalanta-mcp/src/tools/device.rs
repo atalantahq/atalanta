@@ -26,7 +26,7 @@ pub async fn screenshot(
     device_id: &str,
     args: &Value,
 ) -> Result<Value> {
-    let png_bytes = driver.screenshot(device_id).await?;
+    let png_bytes = masked(driver, device_id, driver.screenshot(device_id).await?).await?;
     let (w, h) = png_size(&png_bytes).unwrap_or((0, 0));
     let dir = std::env::temp_dir().join("atalanta-mcp-screenshots");
     std::fs::create_dir_all(&dir)
@@ -61,6 +61,36 @@ pub async fn screenshot(
         out["note"] = "the image is in `path`; pass inline: true to get it in the reply".into();
     }
     Ok(out)
+}
+
+/// `png` with the screen's secure fields blacked out: the image reaches the
+/// client's model. One that can't be masked is not returned at all.
+async fn masked(
+    driver: &Arc<dyn PlatformDriver>,
+    device_id: &str,
+    png: Vec<u8>,
+) -> Result<Vec<u8>> {
+    let root = driver.get_hierarchy(device_id).await?;
+    if atalanta_core::mask::secure_frames(&root).is_empty() {
+        return Ok(png);
+    }
+    let screen = driver
+        .screen_size(device_id)
+        .await
+        .ok()
+        .map(|(width, height)| atalanta_common::Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        });
+    atalanta_core::mask::mask_secure_fields(&png, &root, screen.as_ref())
+        .map(|m| m.into_owned())
+        .map_err(|e| {
+            AtalantaError::Config(format!(
+                "screenshot withheld: a secure field is on screen and could not be masked ({e})"
+            ))
+        })
 }
 
 fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {

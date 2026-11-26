@@ -56,6 +56,24 @@ Each setting is read from the environment first, then from `config.ai`, then fro
 
 **Keys** are only read from environment variables. `apiKeyEnv` must be a variable name: a value that looks like a key is refused, and the error doesn't echo it. Every key, AWS secret, session token and Google token is registered for redaction and never logged.
 
+## What leaves the machine
+
+Requests go only to the provider's endpoint, or to the `baseUrl` you set. There is no other service, telemetry or account.
+
+| Feature | Sent to the model |
+|---|---|
+| Natural-language steps | the step's text and the numbered list of on-screen elements with their text; no screenshot |
+| `verify:` checks | the claim, the element list and a screenshot (unless `images: false` or `ATALANTA_NL_IMAGES=0`) |
+| `atalanta explore` | the goal, one line per earlier turn, the names of the values it may type, the element list, and a screenshot when `--screenshots` asks for one ([EXPLORE.md](EXPLORE.md#how-it-works)) |
+| `atalanta nl-eval` | the recorded steps and screen lists of the task set |
+
+What is masked first:
+
+- **Text.** The values of secrets (`--secret`, `${VAR}`s whose names look secret, `ATALANTA_SECRETS`) and known credential shapes are replaced in every element list, goal, claim and history line. A secret is offered to the model by name only.
+- **Screenshots.** Fields the platform reports as secure (Android `password`, iOS `SecureTextField`, `<input type="password">` on the web) are blacked out before the image is sent. If such a field is on screen and its frame can't be mapped onto the image, the screenshot is not sent at all: `verify:` judges from the element list, and `explore` plans from it and says so in a `note` event. The MCP `screenshot` tool applies the same rule and returns an error instead of the image.
+
+What is not masked: everything else on the screen. Names, emails, balances and the text of ordinary fields reach the provider as the app shows them, in the list and in the pixels. A field that holds a secret but doesn't report itself as secure (a custom PIN pad, a password shown with "show password") is not blacked out. Use test accounts and test data, or `--screenshots never` and `images: false`. [SECURITY.md](SECURITY.md#data-and-network-egress) lists every outbound destination.
+
 ## Providers
 
 Default models are **provisional**: they were chosen for cost, not measured (see [Measuring the defaults](#measuring-the-defaults)). The "Default model" column gives the model for steps and checks, with the goal model for `atalanta explore` in brackets. The capability columns are:
