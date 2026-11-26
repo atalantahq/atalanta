@@ -48,7 +48,7 @@ done
 echo "device: $($ADB -s "$DEVICE" shell getprop ro.product.model | tr -d '\r')"
 
 ./build.sh
-APK="build/atalanta-testbed.apk"
+if [ "${TARGET_SDK:-34}" = 34 ]; then APK=build/atalanta-testbed.apk; else APK="build/atalanta-testbed-target$TARGET_SDK.apk"; fi
 "$ADB" -s "$DEVICE" uninstall dev.atalanta.testbed >/dev/null 2>&1 || true
 "$ADB" -s "$DEVICE" install -r "$APK"
 

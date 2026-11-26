@@ -21,8 +21,15 @@ smoke/feature suites instead of the OS Settings app. Built without Gradle using
 ## Build
 
 ```
-./build.sh   # -> build/atalanta-testbed.apk
+./build.sh                 # -> build/atalanta-testbed.apk (target SDK 34)
+TARGET_SDK=36 ./build.sh   # -> build/atalanta-testbed-target36.apk
 ```
+
+The target-36 variant gets Android 16's behaviour for apps that target it:
+edge to edge with no opt-out, and back delivered as a back callback instead
+of `KEYCODE_BACK`. `TestbedApp` pads every screen by its window insets, as
+such an app must; without that the action bar covers the top of each screen.
+`run.sh` honours `TARGET_SDK` too.
 
 `PLATFORM` and `BUILD_TOOLS` are overridable; defaults come from
 `probes/android/atalanta-tree-server/toolchain.env`.
@@ -36,3 +43,5 @@ adb shell am start -n dev.atalanta.testbed/.HomeActivity
 
 The `run.sh` script installs the app, waits for the device, and runs the
 Atalanta suites (`testbed.yaml`, `crash.yaml`, `permissions.yaml`) against it.
+On a tablet (smallest width 600dp or more) Home shows the form next to the
+screen list; `tablet.yaml` fills it in there.
