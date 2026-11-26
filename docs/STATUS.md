@@ -38,6 +38,8 @@ Each feature has one of four states:
 | Memory check (`config.performance`) | Verified (API 34 emulator: peak PSS and Java heap recorded per test) | A real device; Android only |
 | `exec` step, `drag`, login with keychain and TOTP secrets | Verified (headless Chrome) | Android and iOS |
 | Maestro converter | Host tests | Device-only commands (permissions, media, keychain, airplane mode) |
+| CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
+| Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
 | `validate`, `doctor`, `init` | Verified | — |
 
 ### Android
@@ -113,8 +115,11 @@ Each feature has one of four states:
 | Feature | State | Not yet verified |
 |---|---|---|
 | Opt-in CI workflows (device smoke, Flutter bridge, probes) | Syntax checked | Never run on GitHub |
-| API tests over TLS on Linux (`api-tls.yml`) | Verified on GitHub Actions (private-CA server behind Caddy, and a public server; every pull request and nightly) | The mitmproxy run |
+| API tests over TLS on Linux (`api-tls.yml`) | Verified on GitHub Actions (private-CA server behind Caddy, and a public server; every pull request and nightly) | The mitmproxy run (added to the workflow, not run on GitHub yet) |
 | GitHub Action (`action.yml`) | Verified on GitHub Actions (`dogfood-action.yml`: sharded headless-Chrome suite, then check mode; every pull request and nightly) | Android and iOS jobs |
+| Compile-only CI jobs for the Android sync probe and AtalantaRunner | Syntax checked | Never run on GitHub |
+| Trusted publishing to crates.io and npm in `release.yml` | Syntax checked; tokens stay as the fallback | A release; the publishers are not registered yet |
+| `scripts/soak.sh` (run a suite n times, count flaky runs) | Verified (headless Chrome, the web example 30 times: 30 passed, 0 flaky, 2026-11-26) | A device run |
 | Release binaries, install script, Homebrew | Released (0.2.0, 0.2.1) | |
 | npm and crates.io packages | Published (crates.io 0.2.0 and 0.2.1, npm 0.2.1) | The npm install on each platform |
 
