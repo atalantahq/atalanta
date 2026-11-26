@@ -147,7 +147,7 @@ Then:
   - **State:** `queued`, `running`, `passed`, `failed`, `stopped` or `error`. A task that crashed ends as `error`.
   - **Progress:** the test, step i/n and what it does. For an exploration it is also the `phase` (`exploring`, `explored`, `replaying`, `repairing`), the `turn`, and the last `op` and `target`.
   - **Summary:** `{total, passed, failed, flaky, skipped, failures: [{test, step, error, screenshot, trace}]}`. For an exploration the counts are its replays.
-  - **Exploration summary:** `summary.explore` has the `outcome`, `reason`, the `yaml` path written, `replay` (`runs`, `passed`, `ms`, `model_calls`), `repair`, `turns`, `actions`, `model_calls`, `input_tokens`, `output_tokens`, `cost_usd` and a `next` hint.
+  - **Exploration summary:** `summary.explore` has the `outcome`, `reason`, the `yaml` path written, `replay` (`runs`, `passed`, `ms`, `model_calls`), `repair`, `turns`, `actions`, `model_calls`, `input_tokens`, `output_tokens`, `cost_usd` (what the test cost to make, a repair's exploring included) and a `next` hint.
 - `task_stop` sends the child Ctrl-C. A run stops its test, writes its reports and ends as `stopped`; an exploration ends its session at its next turn and still prints its result. Either is killed after 30 s.
 - `task_inject` appends one line to a running exploration's inject file. The agent takes it in at its next planning turn as an operator's instruction: text to plan from, never a selector or a value. A suite run says it takes none.
 - `--notify` (repeatable) tells someone when a task ends, with the task JSON. Only the person starting the server picks notifiers; a tool call cannot. The forms are:
@@ -155,6 +155,16 @@ Then:
   - `script=<path>` runs the script with the `task.json` path as its argument and `ATALANTA_TASK_ID` and `ATALANTA_TASK_STATE` set. Its output goes to stderr.
   - `jsonl=<path>` appends one line per task.
   - `desktop` uses `osascript` on macOS and `notify-send` on Linux. Text is passed as arguments, never spliced into a script.
+
+**The Tasks extension (2026-07-28).** A client that declares `io.modelcontextprotocol/tasks` in a request's client capabilities gets a task back from a `tools/call` that starts one (`run`, `run_task`, `verify_change`): `resultType: "task"`, a `taskId` of 128 random bits (not the `task_id` above), `status` and times. `server/discover` lists the extension. Then:
+
+- `tasks/get` gives the task; once it is `completed` its `result` is what `task_status` shows, with `isError` unless the run passed. A run that failed or could not run is `completed` with an error result, a stopped one `cancelled`; `failed` is never used, as the extension keeps it for protocol errors.
+- `tasks/cancel` stops it the way `task_stop` does, without waiting.
+- `tasks/update` is acknowledged and ignored: no task asks for input.
+- An unknown `taskId` is error -32602. A request that doesn't declare the extension gets -32021 on these methods, and plain tool results from `tools/call`.
+- Polling only: `notifications/tasks` over `subscriptions/listen` is not sent. `task_inject` stays the one way to steer an exploration, so `task_status`, `task_stop` and `task_inject` work for every client.
+
+The server uses none of Roots, Sampling or Logging: paths are confined to the working directory and the tasks folder by the server itself, no tool asks the client's model for anything, and logs go to stderr.
 
 The workflow the agent rules teach has four steps: explore a goal with `run_task`, review the YAML at `summary.explore.yaml`, run it with `run_task suite=<that path>` (or `atalanta run`), and commit it. CI then replays it with no model.
 

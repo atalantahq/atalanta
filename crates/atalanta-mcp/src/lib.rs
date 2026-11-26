@@ -17,6 +17,7 @@ mod server;
 pub mod session;
 pub mod skills;
 mod snapshot;
+mod task_ext;
 pub mod tasks;
 #[cfg(test)]
 mod test_util;

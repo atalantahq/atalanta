@@ -66,6 +66,8 @@ pub struct McpServer {
     snapshots: Snapshots,
     /// Background tasks (`run_task`).
     tasks: Arc<TaskManager>,
+    /// Tasks-extension ids, each to the background task it names.
+    ext_tasks: std::collections::HashMap<String, String>,
     /// Take the device's cross-process lease for each device tool call.
     leases: bool,
     /// The `atalanta` binary `run_task` starts (default: this executable).
@@ -296,6 +298,12 @@ fn session_flow_yaml(app_id: &str, name: &str, recorded: &Recorder) -> (String, 
     recorded.suite_yaml(app_id, name)
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
 fn ok(id: Value, result: Value) -> JsonRpcResponse {
     JsonRpcResponse {
         jsonrpc: "2.0".to_string(),
@@ -524,6 +532,7 @@ impl McpServer {
             refs: crate::refs::Refs::default(),
             snapshots: Snapshots::default(),
             tasks: Arc::new(TaskManager::new(TaskManager::default_root(), Vec::new())),
+            ext_tasks: Default::default(),
             leases: false,
             atalanta_bin: None,
             platform: None,
@@ -864,12 +873,15 @@ impl McpServer {
         }
         let modern = request.method == "server/discover"
             || requested.and_then(Value::as_str) == Some(MODERN_PROTOCOL_VERSION);
-        const METHODS: [&str; 5] = [
+        const METHODS: [&str; 8] = [
             "initialize",
             "server/discover",
             "tools/list",
             "tools/call",
             "ping",
+            "tasks/get",
+            "tasks/update",
+            "tasks/cancel",
         ];
         if !METHODS.contains(&request.method.as_str())
             && !request.method.starts_with("notifications/")
@@ -902,7 +914,31 @@ impl McpServer {
                 return Some(error(id, -32602, msg));
             }
         }
-        Some(match self.dispatch(&request).await {
+        if request.method.starts_with("tasks/") {
+            if !crate::task_ext::declared(&request.params) {
+                return Some(error_with_data(
+                    id,
+                    crate::task_ext::MISSING_CAPABILITY,
+                    format!(
+                        "{} needs the {} extension declared",
+                        request.method,
+                        crate::task_ext::EXTENSION
+                    ),
+                    Some(crate::task_ext::required()),
+                ));
+            }
+            return Some(match self.task_method(&request) {
+                Ok(v) => ok(id, if modern { modern_result(v) } else { v }),
+                Err(msg) => error(id, -32602, msg),
+            });
+        }
+        let result = self.dispatch(&request).await;
+        if request.method == "tools/call" && crate::task_ext::declared(&request.params) {
+            if let Some(task) = result.as_ref().ok().and_then(|r| self.started_task(r)) {
+                return Some(ok(id, if modern { modern_result(task) } else { task }));
+            }
+        }
+        Some(match result {
             Ok(mut result) if modern => {
                 if request.method == "tools/list" {
                     result["ttlMs"] = CACHE_TTL_MS.into();
@@ -950,12 +986,75 @@ impl McpServer {
     fn handle_discover(&self) -> Value {
         serde_json::json!({
             "supportedVersions": supported_versions(),
-            "capabilities": { "tools": { "listChanged": false } },
+            "capabilities": {
+                "tools": { "listChanged": false },
+                "extensions": { crate::task_ext::EXTENSION: {} },
+            },
             "serverInfo": server_info(),
             "instructions": self.instructions(),
             "ttlMs": CACHE_TTL_MS,
             "cacheScope": "private",
         })
+    }
+
+    /// The CreateTaskResult for a tool call that started a background task,
+    /// under a new extension id.
+    fn started_task(&mut self, result: &Value) -> Option<Value> {
+        if result.get("isError").and_then(Value::as_bool) == Some(true) {
+            return None;
+        }
+        let text = result.pointer("/content/0/text")?.as_str()?;
+        let reply: Value = serde_json::from_str(text).ok()?;
+        let internal = reply.get("task_id")?.as_str()?;
+        let info = self.tasks.status(internal).ok()?;
+        let id = crate::task_ext::new_id().ok()?;
+        self.ext_tasks.insert(id.clone(), internal.to_string());
+        let mut task = crate::task_ext::task(&id, &info, now_ms());
+        task["resultType"] = "task".into();
+        Some(task)
+    }
+
+    /// `tasks/get`, `tasks/update` and `tasks/cancel`; an error is an
+    /// invalid-params message.
+    fn task_method(&mut self, request: &JsonRpcRequest) -> std::result::Result<Value, String> {
+        let id = request
+            .params
+            .get("taskId")
+            .and_then(Value::as_str)
+            .ok_or("Invalid params: a string `taskId` is required")?;
+        let internal = self
+            .ext_tasks
+            .get(id)
+            .ok_or_else(|| format!("Invalid params: no task {id:?}"))?
+            .clone();
+        let info = self.tasks.status(&internal).map_err(|e| e.to_string())?;
+        let mut out = match request.method.as_str() {
+            "tasks/get" => {
+                let mut task = crate::task_ext::task(id, &info, now_ms());
+                if task["status"] == "completed" {
+                    let mut v = serde_json::to_value(&info).unwrap_or_default();
+                    atalanta_common::redact::redact_value(&mut v);
+                    task["result"] = serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": serde_json::to_string_pretty(&v).unwrap_or_default(),
+                        }],
+                        "isError": info.state != crate::tasks::TaskState::Passed,
+                    });
+                }
+                task
+            }
+            "tasks/cancel" => {
+                if !info.state.is_done() {
+                    self.tasks.stop(&internal).map_err(|e| e.to_string())?;
+                }
+                serde_json::json!({})
+            }
+            // No task here ever asks for input.
+            _ => serde_json::json!({}),
+        };
+        out["resultType"] = "complete".into();
+        Ok(out)
     }
 
     /// MCP's shape is `{ "tools": [...] }`; a bare array lists nothing in
@@ -2929,7 +3028,7 @@ mod tests {
 
     use super::*;
 
-    async fn server() -> McpServer {
+    pub(super) async fn server() -> McpServer {
         let driver: Arc<dyn PlatformDriver> = Arc::new(atalanta_headless::HeadlessDriver::new(
             atalanta_common::Platform::Android,
             Default::default(),
@@ -2962,7 +3061,7 @@ mod tests {
         }
     }
 
-    fn result(r: &JsonRpcResponse) -> Value {
+    pub(super) fn result(r: &JsonRpcResponse) -> Value {
         serde_json::to_value(r).unwrap()["result"].clone()
     }
 
@@ -4672,6 +4771,175 @@ mod t2_tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("not an allowed secret"), "{err}");
+    }
+
+    /// A 2026-07-28 request, declaring the tasks extension when `tasks`.
+    fn modern_line(id: u64, method: &str, mut params: Value, tasks: bool) -> String {
+        let caps = if tasks {
+            serde_json::json!({ "extensions": { crate::task_ext::EXTENSION: {} } })
+        } else {
+            serde_json::json!({})
+        };
+        params["_meta"] = serde_json::json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": caps,
+        });
+        serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+            .to_string()
+    }
+
+    use super::tests::{result, server};
+
+    async fn task_server(sleep_s: u32) -> McpServer {
+        let (s, _dir) = launched(FORM).await;
+        let bin = crate::test_util::script(
+            &format!("fake-atalanta-sleep-{sleep_s}"),
+            &format!("#!/bin/sh\nart=\"\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = --artifacts-dir ] && art=\"$2\"; shift; done\nmkdir -p \"$art\"\nsleep {sleep_s}\nprintf '%s' '{{\"total\":1,\"passed\":1,\"failed\":0,\"skipped\":0,\"retried\":0,\"duration\":{{\"secs\":1,\"nanos\":0}},\"tests\":[{{\"test_name\":\"t\",\"status\":\"passed\",\"duration\":{{\"secs\":1,\"nanos\":0}},\"steps\":[],\"retries\":0,\"error_message\":null,\"screenshots\":[]}}],\"shard_index\":null,\"shard_total\":null}}' > \"$art/results.json\"\n"),
+        );
+        s.with_atalanta_bin(bin)
+    }
+
+    const TASK_YAML: &str =
+        "appId: com.app\ntests:\n  - name: t\n    steps:\n      - launchApp: {}\n";
+
+    #[tokio::test]
+    async fn discover_declares_the_tasks_extension() {
+        let mut s = server().await;
+        let r = s
+            .handle_line(&modern_line(
+                1,
+                "server/discover",
+                serde_json::json!({}),
+                false,
+            ))
+            .await
+            .unwrap();
+        assert!(result(&r)["capabilities"]["extensions"][crate::task_ext::EXTENSION].is_object());
+    }
+
+    #[tokio::test]
+    async fn a_client_that_declares_tasks_gets_a_task_for_run() {
+        let mut s = task_server(1).await;
+        let args = serde_json::json!({ "name": "run_task", "arguments": { "yaml": TASK_YAML } });
+        let r = s
+            .handle_line(&modern_line(1, "tools/call", args, true))
+            .await
+            .unwrap();
+        let t = result(&r);
+        assert_eq!(t["resultType"], "task", "{t}");
+        let id = t["taskId"].as_str().unwrap().to_string();
+        assert!(
+            id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit()),
+            "{id}"
+        );
+        assert!(s.tasks.status(&id).is_err(), "not the internal id");
+        assert!(t["createdAt"].as_str().unwrap().ends_with('Z'), "{t}");
+        assert!(
+            t["status"] == "working" || t["status"] == "completed",
+            "{t}"
+        );
+        let internal = s.ext_tasks[&id].clone();
+        s.tasks
+            .wait(&internal, std::time::Duration::from_secs(90))
+            .await
+            .unwrap();
+        let get = serde_json::json!({ "taskId": id });
+        let r = s
+            .handle_line(&modern_line(2, "tasks/get", get, true))
+            .await
+            .unwrap();
+        let t = result(&r);
+        assert_eq!(
+            (t["status"].as_str(), t["resultType"].as_str()),
+            (Some("completed"), Some("complete")),
+            "{t}"
+        );
+        assert_eq!(t["result"]["isError"], false, "{t}");
+        let info: Value =
+            serde_json::from_str(t["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(info["state"], "passed", "{info}");
+    }
+
+    #[tokio::test]
+    async fn without_the_capability_run_is_unchanged_and_tasks_methods_are_refused() {
+        let mut s = task_server(0).await;
+        let args = serde_json::json!({ "name": "run_task", "arguments": { "yaml": TASK_YAML } });
+        let r = s
+            .handle_line(&modern_line(1, "tools/call", args, false))
+            .await
+            .unwrap();
+        let out = result(&r);
+        assert_eq!(out["resultType"], "complete", "{out}");
+        let v: Value = serde_json::from_str(&text(&out)).unwrap();
+        let internal = v["task_id"].as_str().unwrap().to_string();
+        let get = serde_json::json!({ "taskId": internal });
+        let r = s
+            .handle_line(&modern_line(2, "tasks/get", get, false))
+            .await
+            .unwrap();
+        let e = serde_json::to_value(&r).unwrap()["error"].clone();
+        assert_eq!(e["code"], -32021, "{e}");
+        assert!(
+            e["data"]["requiredCapabilities"]["extensions"][crate::task_ext::EXTENSION].is_object(),
+            "{e}"
+        );
+        s.tasks
+            .wait(&internal, std::time::Duration::from_secs(90))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unknown_task_id_is_invalid_params() {
+        let mut s = server().await;
+        for method in ["tasks/get", "tasks/cancel"] {
+            let r = s
+                .handle_line(&modern_line(
+                    1,
+                    method,
+                    serde_json::json!({ "taskId": "nope" }),
+                    true,
+                ))
+                .await
+                .unwrap();
+            assert_eq!(serde_json::to_value(&r).unwrap()["error"]["code"], -32602);
+        }
+    }
+
+    #[tokio::test]
+    async fn tasks_cancel_stops_the_task() {
+        let mut s = task_server(30).await;
+        let args = serde_json::json!({ "name": "run_task", "arguments": { "yaml": TASK_YAML } });
+        let r = s
+            .handle_line(&modern_line(1, "tools/call", args, true))
+            .await
+            .unwrap();
+        let id = result(&r)["taskId"].as_str().unwrap().to_string();
+        let r = s
+            .handle_line(&modern_line(
+                2,
+                "tasks/cancel",
+                serde_json::json!({ "taskId": id }),
+                true,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(result(&r)["resultType"], "complete");
+        let internal = s.ext_tasks[&id].clone();
+        s.tasks
+            .wait(&internal, std::time::Duration::from_secs(60))
+            .await
+            .unwrap();
+        let r = s
+            .handle_line(&modern_line(
+                3,
+                "tasks/get",
+                serde_json::json!({ "taskId": id }),
+                true,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(result(&r)["status"], "cancelled", "{}", result(&r));
     }
 
     #[tokio::test]
