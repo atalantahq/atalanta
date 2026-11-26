@@ -8,27 +8,45 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- **`when:` on any step**, and on `runFlow`: run it only if `visible`, `notVisible` or `platform` (`android`, `ios`, `web`) holds, otherwise skip it. A selector in a condition is looked for for up to 1 second.
+- **A `repeat:` step** with `times` (1 to 1000), `while:` (stops at 100 rounds unless `times` is given) and a `timeoutMs` budget for the whole loop (default 5 minutes). Steps inside get their own report rows, trace entries and source lines.
+- **`atalanta run flow.yaml` runs a Maestro flow as it is**: converted in memory, one warning per command that doesn't convert. `--format auto|atalanta|maestro` forces the format; `atalanta validate` takes Maestro flows too.
+- **A healed selector patch**: a run that healed writes `healed.patch` in its results directory and prints one line naming it. Review it, or `git apply` it.
+- **`--report ctrf`** writes a CTRF report, and accessibility findings carry WCAG criteria and can be written as a SARIF report (`--report sarif`).
+- **Secure fields are blacked out** in screenshots sent to a model (Android `password`, iOS `SecureTextField`, web `type=password`). When such a field can't be mapped onto the image, the screenshot is not sent. [AI-PROVIDERS.md](docs/AI-PROVIDERS.md#what-leaves-the-machine) lists what each feature sends.
+- **`atalanta explore` reports what the written test cost**, a repair's exploring included: in the summary line, as `spend` in `--json`, and in the MCP task summary and the console.
+- **MCP: the Tasks extension (2026-07-28).** A client that declares it gets a task from `run`, `run_task` and `verify_change`, with `tasks/get`, `tasks/cancel` and `notifications/tasks` over `subscriptions/listen`. Other clients are unchanged.
 - **A playground on the website** (`atalanta.sh/playground/`): edit a suite in the browser with completion and schema errors, plus the same checks as `atalanta validate`, run as WebAssembly. API-only suites run in the page (the API must allow cross-origin requests); other suites show their steps and the `atalanta run` command. Nothing is sent anywhere except the requests your API steps make.
 - **The JSON Schema is served at its `$id`**, `https://atalanta.sh/schema/suite.json`, so `# yaml-language-server: $schema=https://atalanta.sh/schema/suite.json` works without `atalanta schema -o`.
 - **`curl -fsSL https://atalanta.sh/install.sh | sh`**: the installer from the latest release, on the site.
 - Every docs page as Markdown at `atalanta.sh/docs/<page>.md`, and `atalanta.sh/llms-full.txt` with all of them in one file; `llms.txt` links to those instead of GitHub.
 - **`atalanta init` with no device.** Interactive, it offers the web example (`https://example.com`) or a page of your own when no device is booted. Non-interactive runs keep their exit codes (3 for no device, 2 for no app in front) and the message now names `atalanta init -p web --url https://example.com --run`.
 - **Web tests in Firefox** over WebDriver BiDi (experimental; see DRIVERS.md).
-- **`--report ctrf`** writes a CTRF report, and accessibility findings carry WCAG criteria and can be written as a SARIF report.
 - **A warning once per experimental feature** a suite uses, on stderr from `run` and `validate` (`ATALANTA_NO_EXPERIMENTAL_WARNINGS=1` turns it off).
 - `scripts/soak.sh` runs a suite n times and counts passed, failed and flaky.
-- `atalanta doctor` says where to find the Team ID when a real iPhone is attached without `ATALANTA_IOS_TEAM_ID`, and that iOS needs the full Xcode app when only the Command Line Tools are selected.
+- `atalanta doctor` checks each real iPhone for Developer Mode and for USB or Wi-Fi-only pairing, says where to find the Team ID when `ATALANTA_IOS_TEAM_ID` is not set, and that iOS needs the full Xcode app when only the Command Line Tools are selected.
 - The first iOS runner build prints one line on stderr saying it takes about a minute and happens once per Xcode version.
+- New [cookbook](docs/COOKBOOK.md) of recipes (deep links, OTP from a mail API, app upgrade, launch arguments) and a list of what is not supported; the device clouds in [CI.md](docs/CI.md) are listed, each marked as not tried.
+- CI: the Android smoke job runs on API 34, 36 and 37, and new jobs compile the Android sync probe and AtalantaRunner, run API tests over TLS (Caddy and mitmproxy), run this repository's own Action, and check the OpenAI, Azure, Bedrock and Vertex defaults weekly. Releases publish to crates.io and npm with trusted publishing.
 
 ### Changed
 
+- **A counted Maestro `repeat` stays a loop.** The converter writes a `repeat:` step; before, it unrolled it into up to 100 copies of the steps. A `while:` loop converts too when its condition is `visible` or `notVisible` (it used to be skipped); a JavaScript condition (`true:`) is still skipped.
+- **A Maestro `runFlow` with `when:` keeps its condition** as the step's `when:`; before, it became an optional block that ran whatever the screen showed. Inline `commands:` become a flow of their own. A condition written in JavaScript still becomes an optional block.
+- `scrollUntilVisible` turns back once when a scroll moves nothing, before it gives up, so a fling that carried the row past it no longer fails the step.
+- On Android, a tap whose target is under the app's own action bar (edge-to-edge apps on target SDK 35 and later) is refused with a message saying so, instead of landing on the bar.
+- A folder run skips a Maestro workspace's `config.yaml`.
 - The suite JSON Schema declares draft-07 (it was 2020-12) and uses `definitions` instead of `$defs`, for editors and SchemaStore. The rules it checks are the same.
 - `atalanta-core`, `atalanta-common` and `atalanta-api` build for `wasm32-unknown-unknown` (parsing and validation only); a new unpublished crate, `atalanta-wasm`, wraps them for the browser. Native builds are unchanged.
 
 ### Fixed
 
 - iOS: Wi-Fi-paired iPhones, picker wheels, taps right after a push and the runner's scroll distance work again; permission prompts are answered in every iOS language; the sync probe no longer waits on iOS 26 glass animations that never end.
+- iOS: on a real iPhone the typed text is read back and a dropped tail is typed once more, then the step fails; simulator app containers are cached until the next install.
 - Android: a crashed task is gone before the next launch, and SystemUI is asked for demo mode.
+- Android: the first read of a WebView waits once for its page.
+- The capability check looks inside a `repeat` body.
+- The HTML report opens each step inside a `repeat` in its own panel and numbers it `3.2`, and `failures.md` names the inner step the same way.
 
 ## [0.2.1] - 2026-11-25
 
