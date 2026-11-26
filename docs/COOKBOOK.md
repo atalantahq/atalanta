@@ -48,8 +48,8 @@ tests:
 ```
 
 - The mail server must be reachable from the machine running Atalanta. On an Android emulator the app reaches it at `10.0.2.2`; on an iOS simulator at `localhost`.
-- Clear the inbox first, so an old message is never read.
-- The regex runs over the whole JSON body. Match text that is the same in every mail.
+- `DELETE /api/v1/messages` with no body deletes every message, so an old one is never read. `GET /api/v1/message/latest` returns the newest message as JSON (`ID`, `Subject`, `From`, `To`, `Text`, `HTML`, ...) and answers 404 until one arrives, which is what `retry` waits out.
+- The regex runs over the whole JSON body, so it sees the `Text` and `HTML` fields. Match text that is the same in every mail. To pick a mail by recipient or subject, `GET /api/v1/search?query=to:qa@example.com` lists matches (`messages[].ID`, `Snippet`); fetch one with `/api/v1/message/<ID>`.
 - `OTP` is a secret-looking name, so the captured code is masked in reports and traces.
 
 ## Test an app upgrade
