@@ -1,0 +1,22 @@
+# The two-pane home on a tablet (smallest width >= 600dp): the form sits next
+# to the screen list, so it is filled in without leaving Home.
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: two_pane_form_submits_from_home
+    tags: [testbed, tablet]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - assertVisible: { text: "Form (two-pane)" }
+      - assertVisible: { text: "Permissions" }
+      - inputText:
+          selector: { id: name_field }
+          text: "Ada"
+      - tap: { id: agree_toggle }
+      - tap: { id: submit_button }
+      - assertVisible: { text: "Hello, Ada" }

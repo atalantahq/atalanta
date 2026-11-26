@@ -1,7 +1,9 @@
 # Device smoke suite for two-pane Android tablets (Settings shows its list and
 # the open page side by side). It never presses back: on a tablet that leaves
 # Settings and brings the app underneath to the front. Checked on a SUNMI
-# tablet (Android 14), 2026-11-21.
+# tablet (Android 14), 2026-11-21, and an API 34 emulator at 2560x1600
+# (2026-11-26). The API 36 Pixel Tablet emulator opens Settings single-pane,
+# so this suite fails there; android-settings.yaml passes on it.
 appId: com.android.settings
 
 config:
