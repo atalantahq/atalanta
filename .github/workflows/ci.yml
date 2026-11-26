@@ -41,6 +41,8 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       workflows: ${{ steps.filter.outputs.workflows }}
       tree_jar: ${{ steps.filter.outputs.tree_jar }}
+      android_probe: ${{ steps.filter.outputs.android_probe }}
+      ios_runner: ${{ steps.filter.outputs.ios_runner }}
       bench: ${{ steps.filter.outputs.bench }}
     steps:
       - name: Harden the runner
@@ -75,6 +77,12 @@ jobs:
               - '.github/**'
             bench:
               - 'bench/killtest/**'
+              - '.github/workflows/ci.yml'
+            android_probe:
+              - 'probes/android/atalanta-sync-probe/**'
+              - '.github/workflows/ci.yml'
+            ios_runner:
+              - 'probes/ios/AtalantaRunner/**'
               - '.github/workflows/ci.yml'
             tree_jar:
               - 'probes/android/atalanta-tree-server/**'
@@ -571,6 +579,76 @@ jobs:
       - name: Rebuild and compare with the committed jar
         run: scripts/check-tree-jar.sh
 
+  # Compile-only: the sync probe is Gradle and AtalantaRunner is Xcode, so
+  # cargo never builds either. probes.yml (opt-in) also runs the host checks
+  # and the simulator build of the iOS sync probe.
+  android-probe:
+    name: Android sync probe compiles
+    needs: changes
+    if: needs.changes.outputs.android_probe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "8.7"
+      - name: Gradle build (Kotlin + Java)
+        working-directory: probes/android/atalanta-sync-probe
+        run: |
+          # Same throwaway settings file as probes.yml: the probe ships as
+          # sources, without a wrapper or settings.
+          cat > settings.gradle.kts <<'KTS'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+              plugins {
+                  id("com.android.library") version "8.3.2"
+                  id("org.jetbrains.kotlin.android") version "1.9.23"
+              }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "atalanta-sync-probe"
+          KTS
+          echo "android.useAndroidX=true" > gradle.properties
+          gradle assembleRelease --no-daemon
+
+  ios-runner:
+    name: AtalantaRunner compiles
+    needs: changes
+    if: needs.changes.outputs.ios_runner == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build for testing
+        working-directory: probes/ios/AtalantaRunner
+        run: |
+          xcodebuild -project AtalantaRunner.xcodeproj -scheme AtalantaRunner \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build-for-testing
+
   # The trust benchmark's scorer is what a reviewer trusts least: its tests
   # run on every change to it. (bench/androidworld/test_bench.py imports
   # AndroidWorld, which is not installed here; run it where AndroidWorld is.)
@@ -633,7 +711,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, frontend, fmt, clippy, rustdoc, test, msrv, release-files, tree-jar, bench-tests, deny, actionlint]
+    needs: [changes, frontend, fmt, clippy, rustdoc, test, msrv, release-files, tree-jar, android-probe, ios-runner, bench-tests, deny, actionlint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
