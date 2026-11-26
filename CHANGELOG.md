@@ -4,7 +4,7 @@ All notable changes to Atalanta are recorded in this file.
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Atalanta uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor release (0.x.0) may change behaviour; such changes are listed under "Behaviour changes that can fail existing suites".
 
-## [Unreleased]
+## [0.2.2] - Unreleased
 
 ### Added
 
@@ -12,11 +12,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - **The JSON Schema is served at its `$id`**, `https://atalanta.sh/schema/suite.json`, so `# yaml-language-server: $schema=https://atalanta.sh/schema/suite.json` works without `atalanta schema -o`.
 - **`curl -fsSL https://atalanta.sh/install.sh | sh`**: the installer from the latest release, on the site.
 - Every docs page as Markdown at `atalanta.sh/docs/<page>.md`, and `atalanta.sh/llms-full.txt` with all of them in one file; `llms.txt` links to those instead of GitHub.
+- **`atalanta init` with no device.** Interactive, it offers the web example (`https://example.com`) or a page of your own when no device is booted. Non-interactive runs keep their exit codes (3 for no device, 2 for no app in front) and the message now names `atalanta init -p web --url https://example.com --run`.
+- **Web tests in Firefox** over WebDriver BiDi (experimental; see DRIVERS.md).
+- **`--report ctrf`** writes a CTRF report, and accessibility findings carry WCAG criteria and can be written as a SARIF report.
+- **A warning once per experimental feature** a suite uses, on stderr from `run` and `validate` (`ATALANTA_NO_EXPERIMENTAL_WARNINGS=1` turns it off).
+- `scripts/soak.sh` runs a suite n times and counts passed, failed and flaky.
+- `atalanta doctor` says where to find the Team ID when a real iPhone is attached without `ATALANTA_IOS_TEAM_ID`, and that iOS needs the full Xcode app when only the Command Line Tools are selected.
+- The first iOS runner build prints one line on stderr saying it takes about a minute and happens once per Xcode version.
 
 ### Changed
 
 - The suite JSON Schema declares draft-07 (it was 2020-12) and uses `definitions` instead of `$defs`, for editors and SchemaStore. The rules it checks are the same.
 - `atalanta-core`, `atalanta-common` and `atalanta-api` build for `wasm32-unknown-unknown` (parsing and validation only); a new unpublished crate, `atalanta-wasm`, wraps them for the browser. Native builds are unchanged.
+
+### Fixed
+
+- iOS: Wi-Fi-paired iPhones, picker wheels, taps right after a push and the runner's scroll distance work again; permission prompts are answered in every iOS language; the sync probe no longer waits on iOS 26 glass animations that never end.
+- Android: a crashed task is gone before the next launch, and SystemUI is asked for demo mode.
 
 ## [0.2.1] - 2026-11-25
 
@@ -549,6 +561,7 @@ First public release.
 - `atalanta inspect`: an inspector web UI for the element tree and selectors.
 - An install script, a Homebrew formula, and CI and release workflows.
 
-[Unreleased]: https://github.com/atalantahq/atalanta/compare/v0.2.0...HEAD
+[0.2.2]: https://github.com/atalantahq/atalanta/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/atalantahq/atalanta/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/atalantahq/atalanta/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/atalantahq/atalanta/releases/tag/v0.1.0
