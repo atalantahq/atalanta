@@ -386,6 +386,26 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// Switch the device appearance (`setAppearance`): `dark` or `light`.
+    /// Defaults to unsupported.
+    async fn set_appearance(
+        &self,
+        _device_id: &str,
+        _appearance: crate::types::Appearance,
+    ) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setAppearance isn't supported on this platform".into(),
+        ))
+    }
+
+    /// Set the device/app locale (`setLocale`) for `app_id`. Defaults to
+    /// unsupported.
+    async fn set_locale(&self, _device_id: &str, _app_id: &str, _locale: &str) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setLocale isn't supported on this platform".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

@@ -2231,6 +2231,44 @@ impl atalanta_common::PlatformDriver for WebDriver {
         Ok(())
     }
 
+    async fn set_appearance(
+        &self,
+        device_id: &str,
+        appearance: atalanta_common::Appearance,
+    ) -> Result<()> {
+        use chromiumoxide::cdp::browser_protocol::emulation::{
+            MediaFeature, SetEmulatedMediaParams,
+        };
+        let page = self.page_handle(device_id).await?;
+        let feature = MediaFeature::new("prefers-color-scheme", appearance.as_str());
+        let params = SetEmulatedMediaParams::builder()
+            .features(vec![feature])
+            .build();
+        page.exec(params).await?;
+        Ok(())
+    }
+
+    /// Intl and `navigator.language` follow the override; the page is
+    /// reloaded so its scripts read them again.
+    async fn set_locale(&self, device_id: &str, _app_id: &str, locale: &str) -> Result<()> {
+        use chromiumoxide::cdp::browser_protocol::emulation::{
+            SetLocaleOverrideParams, SetUserAgentOverrideParams,
+        };
+        let page = self.page_handle(device_id).await?;
+        page.exec(SetLocaleOverrideParams::builder().locale(locale).build())
+            .await?;
+        // The page's own user agent, so a `web.device` profile's is kept.
+        let ua: String = page
+            .eval("navigator.userAgent")
+            .await?
+            .into_value()
+            .map_err(|e| AtalantaError::Internal(anyhow::anyhow!("navigator.userAgent: {e}")))?;
+        let mut over = SetUserAgentOverrideParams::new(ua);
+        over.accept_language = Some(locale.to_string());
+        page.exec(over).await?;
+        self.refresh_page(device_id).await
+    }
+
     // ──────────────────────────────────────────────
     // Screen
     // ──────────────────────────────────────────────

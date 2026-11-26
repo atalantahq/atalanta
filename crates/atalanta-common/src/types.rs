@@ -452,6 +452,26 @@ pub enum Direction {
     Right,
 }
 
+/// The device appearance a test can switch between (`setAppearance`):
+/// `dark` or `light`. iOS simulators via `simctl ui`, Android emulators via
+/// `adb shell cmd uimode night`, web via CDP media emulation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Dark,
+    Light,
+}
+
+impl Appearance {
+    /// The step's YAML value: `dark` or `light`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Appearance::Dark => "dark",
+            Appearance::Light => "light",
+        }
+    }
+}
+
 /// Hardware/soft keys that can be pressed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -625,6 +645,29 @@ pub fn validate_launch_arg_name(name: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// Validates a BCP 47 locale tag for `setLocale`: ASCII letters, digits and
+/// `-` only, 2–35 characters, whose first part (the language subtag) is
+/// 2–3 letters. Returns an error message (not a `Result`) for the parser to
+/// wrap in a clear message. Examples: `en`, `en-US`, `fr-FR`, `zh-Hans-CN`.
+pub fn validate_locale_tag(tag: &str) -> std::result::Result<(), String> {
+    if tag.is_empty()
+        || tag.len() > 35
+        || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err(format!(
+            "setLocale locale {tag:?} must be 2–35 ASCII alphanumeric or '-' chars"
+        ));
+    }
+    let first = tag.split('-').next().unwrap_or("");
+    let letters: usize = first.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    if first.is_empty() || letters != first.len() || !(2..=3).contains(&letters) {
+        return Err(format!(
+            "setLocale locale {tag:?} must start with a 2–3 letter language subtag"
+        ));
+    }
+    Ok(())
+}
+
 /// An action to perform on the device.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -759,6 +802,19 @@ pub enum Action {
     SetLocation {
         latitude: f64,
         longitude: f64,
+    },
+    /// Switch the device appearance (`setAppearance`): `dark` or `light`.
+    /// iOS simulators via `simctl ui <udid> appearance`, Android emulators via
+    /// `adb shell cmd uimode night`, web via CDP `Emulation.setEmulatedMedia`.
+    SetAppearance {
+        appearance: Appearance,
+    },
+    /// Set the device/app locale (`setLocale`): a BCP 47 tag such as
+    /// `fr-FR`. iOS relaunches the app with `-AppleLanguages`/` -AppleLocale`,
+    /// Android uses `cmd locale set-app-locales` (Android 13+), web overrides
+    /// `accept-language` through CDP and reloads.
+    SetLocale {
+        locale: String,
     },
     Wait {
         ms: u64,

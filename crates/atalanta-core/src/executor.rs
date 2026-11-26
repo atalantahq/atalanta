@@ -2078,6 +2078,8 @@ fn is_mutating(action: &Action) -> bool {
             | Action::InputRaw { .. }
             | Action::RestoreState { .. }
             | Action::SetLocation { .. }
+            | Action::SetAppearance { .. }
+            | Action::SetLocale { .. }
     )
 }
 

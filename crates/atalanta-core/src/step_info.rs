@@ -107,6 +107,10 @@ pub(crate) fn action_name(action: &Action) -> String {
         } => {
             format!("setLocation({latitude},{longitude})")
         }
+        Action::SetAppearance { appearance } => {
+            format!("setAppearance({})", appearance.as_str())
+        }
+        Action::SetLocale { locale } => format!("setLocale({locale})"),
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

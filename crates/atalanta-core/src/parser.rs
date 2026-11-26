@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use atalanta_common::{
-    validate_launch_arg_name, Action, AtalantaError, Direction, Flow, Key, LaunchArg, LaunchArgs,
-    NaturalKind, Platform, Result, Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase,
-    TestSuite,
+    validate_launch_arg_name, validate_locale_tag, Action, Appearance, AtalantaError, Direction,
+    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, Platform, Result, Selector, SourcePos, Step,
+    SuiteConfig, SuiteResult, TestCase, TestSuite,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -544,6 +544,8 @@ pub const ACTION_KEYS: &[&str] = &[
     "saveState",
     "restoreState",
     "setLocation",
+    "setAppearance",
+    "setLocale",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1071,6 +1073,15 @@ where
                 latitude: v.latitude,
                 longitude: v.longitude,
             })
+        }
+        "setAppearance" => {
+            let v: Appearance = map.next_value()?;
+            Ok(Action::SetAppearance { appearance: v })
+        }
+        "setLocale" => {
+            let v: String = map.next_value()?;
+            validate_locale_tag(&v).map_err(de::Error::custom)?;
+            Ok(Action::SetLocale { locale: v })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3227,6 +3238,28 @@ tests:
         assert!(one_step("setLocation: { latitude: 0, longitude: 181 }").is_err());
         // String value.
         assert!(one_step("setLocation: { latitude: 51.5, longitude: -0.1x }").is_err());
+    }
+
+    #[test]
+    fn set_appearance_and_set_locale_parse() {
+        use atalanta_common::{Action, Appearance};
+        assert_eq!(
+            one_step("setAppearance: dark").unwrap(),
+            Action::SetAppearance {
+                appearance: Appearance::Dark
+            }
+        );
+        assert!(one_step("setAppearance: dim").is_err());
+        assert!(one_step("setAppearance: { appearance: dark }").is_err());
+        assert_eq!(
+            one_step("setLocale: zh-Hant-TW").unwrap(),
+            Action::SetLocale {
+                locale: "zh-Hant-TW".into()
+            }
+        );
+        for bad in ["f", "\"fr FR\"", "1a-FR", "{ locale: fr-FR }"] {
+            assert!(one_step(&format!("setLocale: {bad}")).is_err(), "{bad}");
+        }
     }
 
     #[test]

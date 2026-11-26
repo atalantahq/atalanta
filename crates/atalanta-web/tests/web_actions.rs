@@ -708,3 +708,49 @@ async fn set_location_overrides_geolocation() {
 }
 
 const GEO: &str = "<!doctype html><html><body>geo</body></html>";
+
+/// `setAppearance` overrides the page's prefers-color-scheme media feature.
+#[tokio::test]
+async fn set_appearance_overrides_color_scheme() {
+    require_chrome!();
+    let base = serve(&[("/a.html", APPEARANCE)]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{base}/a.html"), false)
+        .await
+        .unwrap();
+    d.set_appearance("web", atalanta_common::Appearance::Dark)
+        .await
+        .unwrap();
+    let got = d
+        .debug_eval_main("window.matchMedia('(prefers-color-scheme: dark)').matches")
+        .await
+        .unwrap();
+    assert!(got.as_bool().unwrap_or(false), "{got}");
+    d.set_appearance("web", atalanta_common::Appearance::Light)
+        .await
+        .unwrap();
+    let got = d
+        .debug_eval_main("window.matchMedia('(prefers-color-scheme: light)').matches")
+        .await
+        .unwrap();
+    assert!(got.as_bool().unwrap_or(false), "{got}");
+    d.cleanup().await;
+}
+
+/// `setLocale` overrides the page's locale and reloads it.
+#[tokio::test]
+async fn set_locale_overrides_accept_language() {
+    require_chrome!();
+    let base = serve(&[("/l.html", LOCALE)]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{base}/l.html"), false)
+        .await
+        .unwrap();
+    d.set_locale("web", "web", "fr-FR").await.unwrap();
+    let got = d.debug_eval_main("navigator.language").await.unwrap();
+    assert_eq!(got.as_str().unwrap(), "fr-FR", "{got}");
+    d.cleanup().await;
+}
+
+const APPEARANCE: &str = "<!doctype html><html><body id='b'>appearance</body></html>";
+const LOCALE: &str = "<!doctype html><html><body id='b'>locale</body></html>";

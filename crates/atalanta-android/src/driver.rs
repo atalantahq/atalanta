@@ -2206,6 +2206,41 @@ impl PlatformDriver for AndroidDriver {
         Ok(())
     }
 
+    async fn set_appearance(
+        &self,
+        device_id: &str,
+        appearance: atalanta_common::Appearance,
+    ) -> Result<()> {
+        let night = match appearance {
+            atalanta_common::Appearance::Dark => "yes",
+            atalanta_common::Appearance::Light => "no",
+        };
+        self.adb
+            .run_device(device_id, &["shell", "cmd", "uimode", "night", night])
+            .await
+            .map(|_| ())
+    }
+
+    async fn set_locale(&self, device_id: &str, app_id: &str, locale: &str) -> Result<()> {
+        if self.sdk_level(device_id).await.is_some_and(|sdk| sdk < 33) {
+            return Err(AtalantaError::Unsupported(
+                "setLocale needs Android 13 or later (cmd locale set-app-locales)".into(),
+            ));
+        }
+        let cmd = [
+            "cmd",
+            "locale",
+            "set-app-locales",
+            app_id,
+            "--locales",
+            locale,
+        ];
+        self.adb
+            .run_device(device_id, &[&["shell"][..], &cmd].concat())
+            .await
+            .map(|_| ())
+    }
+
     /// Media sessions and call state in one adb round-trip.
     async fn system_state(&self, device_id: &str) -> Result<atalanta_common::SystemState> {
         let out = self
@@ -3871,6 +3906,39 @@ mod app_id_tests {
             "{}",
             fake.log()
         );
+    }
+
+    #[tokio::test]
+    async fn appearance_and_locale_go_through_cmd() {
+        let fake = FakeAdb::new("appearance-locale");
+        fake.stub("getprop", "echo 34");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        d.set_appearance("R58M12345", atalanta_common::Appearance::Dark)
+            .await
+            .unwrap();
+        d.set_locale("R58M12345", "com.x", "fr-FR").await.unwrap();
+        assert_eq!(
+            fake.calls("cmd"),
+            [
+                "CMD:[uimode][night][yes]",
+                "CMD:[locale][set-app-locales][com.x][--locales][fr-FR]"
+            ],
+            "{}",
+            fake.log()
+        );
+    }
+
+    #[tokio::test]
+    async fn set_locale_before_android_13_is_unsupported() {
+        let fake = FakeAdb::new("locale-old");
+        fake.stub("getprop", "echo 31");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        let err = d
+            .set_locale("R58M12345", "com.x", "fr-FR")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
+        assert!(fake.calls("cmd").is_empty());
     }
 
     #[tokio::test]

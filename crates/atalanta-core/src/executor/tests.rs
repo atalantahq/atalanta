@@ -293,6 +293,10 @@ struct ScriptDriver {
     hide_keyboard_calls: AtomicUsize,
     /// How often `set_location` was called, with `(lat, lon)`.
     set_location_calls: Mutex<Vec<(f64, f64)>>,
+    /// How often `set_appearance` was called, with the `Appearance`.
+    set_appearance_calls: Mutex<Vec<atalanta_common::Appearance>>,
+    /// How often `set_locale` was called, with the locale tag.
+    set_locale_calls: Mutex<Vec<String>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -353,6 +357,8 @@ impl ScriptDriver {
             keyboard: Mutex::new(None),
             hide_keyboard_calls: AtomicUsize::new(0),
             set_location_calls: Mutex::new(Vec::new()),
+            set_appearance_calls: Mutex::new(Vec::new()),
+            set_locale_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -671,6 +677,17 @@ impl PlatformDriver for ScriptDriver {
             .lock()
             .unwrap()
             .push((latitude, longitude));
+        Ok(())
+    }
+    async fn set_appearance(&self, _: &str, appearance: atalanta_common::Appearance) -> Result<()> {
+        self.set_appearance_calls.lock().unwrap().push(appearance);
+        Ok(())
+    }
+    async fn set_locale(&self, _: &str, _: &str, locale: &str) -> Result<()> {
+        self.set_locale_calls
+            .lock()
+            .unwrap()
+            .push(locale.to_string());
         Ok(())
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
@@ -1157,6 +1174,12 @@ impl PlatformDriver for HangingTap {
     async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
         self.0.set_location(d, latitude, longitude).await
     }
+    async fn set_appearance(&self, d: &str, appearance: atalanta_common::Appearance) -> Result<()> {
+        self.0.set_appearance(d, appearance).await
+    }
+    async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
+        self.0.set_locale(d, app_id, locale).await
+    }
     async fn screenshot(&self, _: &str) -> Result<Vec<u8>> {
         std::future::pending().await
     }
@@ -1237,6 +1260,12 @@ impl PlatformDriver for CrashingTap {
     }
     async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
         self.0.set_location(d, latitude, longitude).await
+    }
+    async fn set_appearance(&self, d: &str, appearance: atalanta_common::Appearance) -> Result<()> {
+        self.0.set_appearance(d, appearance).await
+    }
+    async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
+        self.0.set_locale(d, app_id, locale).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -1754,6 +1783,12 @@ impl PlatformDriver for CoveredUnlessForced {
     }
     async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
         self.0.set_location(d, latitude, longitude).await
+    }
+    async fn set_appearance(&self, d: &str, appearance: atalanta_common::Appearance) -> Result<()> {
+        self.0.set_appearance(d, appearance).await
+    }
+    async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
+        self.0.set_locale(d, app_id, locale).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -4239,6 +4274,12 @@ impl PlatformDriver for StateKeeping {
     async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
         self.0.set_location(d, latitude, longitude).await
     }
+    async fn set_appearance(&self, d: &str, appearance: atalanta_common::Appearance) -> Result<()> {
+        self.0.set_appearance(d, appearance).await
+    }
+    async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
+        self.0.set_locale(d, app_id, locale).await
+    }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
     }
@@ -5877,6 +5918,68 @@ async fn set_location_step() {
     assert_eq!(
         driver.set_location_calls.lock().unwrap().as_slice(),
         &[(51.5, -0.1)]
+    );
+}
+
+/// `setAppearance` reaches the driver with the appearance.
+#[tokio::test]
+async fn set_appearance_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetAppearance {
+                appearance: atalanta_common::Appearance::Dark,
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_appearance_calls.lock().unwrap().as_slice(),
+        &[atalanta_common::Appearance::Dark]
+    );
+
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetAppearance {
+                appearance: atalanta_common::Appearance::Light,
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_appearance_calls.lock().unwrap().as_slice(),
+        &[atalanta_common::Appearance::Light]
+    );
+}
+
+/// `setLocale` reaches the driver with the app id and locale tag.
+#[tokio::test]
+async fn set_locale_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetLocale {
+                locale: "fr-FR".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_locale_calls.lock().unwrap().as_slice(),
+        &["fr-FR".to_string()]
     );
 }
 

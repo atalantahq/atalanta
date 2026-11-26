@@ -29,6 +29,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - New [cookbook](docs/COOKBOOK.md) of recipes (deep links, OTP from a mail API, app upgrade, launch arguments) and a list of what is not supported; the device clouds in [CI.md](docs/CI.md) are listed, each marked as not tried.
 - CI: the Android smoke job runs on API 34, 36 and 37, and new jobs compile the Android sync probe and AtalantaRunner, run API tests over TLS (Caddy and mitmproxy), run this repository's own Action, and check the OpenAI, Azure, Bedrock and Vertex defaults weekly. Releases publish to crates.io and npm with trusted publishing.
 - `setLocation: { latitude, longitude }` sets the GPS position on an iOS simulator, an Android emulator and in Chrome; `atalanta migrate` converts Maestro's `setLocation` to it.
+- `setAppearance: dark|light` and `setLocale: <tag>` (iOS, Android, Chrome; the iOS locale relaunches the app).
 
 ### Changed
 

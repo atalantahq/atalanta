@@ -13,3 +13,16 @@ tests:
       - setLocation: { latitude: 52.3676, longitude: 4.9041 }
       - tap: { id: "read_location" }
       - assertVisible: { id: "location_value", text: "52.3676,4.9041" }
+
+  - name: set_appearance_and_locale
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: {}
+      - setAppearance: dark
+      - tap: { id: "menu.Device" }
+      - assertVisible: { id: "appearance_value", text: "dark" }
+      - setAppearance: light
+      - assertVisible: { id: "appearance_value", text: "light" }
+      - setLocale: fr-FR
+      - tap: { id: "menu.Device" }
+      - assertVisible: { id: "locale_value", text: "fr-FR" }

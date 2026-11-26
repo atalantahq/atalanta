@@ -245,6 +245,18 @@ Argument: map: `latitude`, `longitude`.
 - `latitude` (number)
 - `longitude` (number)
 
+### `setAppearance`
+
+Dark or light mode: iOS simulator, Android, Chrome.
+
+Argument: one of `dark`, `light`.
+
+### `setLocale`
+
+The app's locale, a BCP 47 tag (`fr-FR`): iOS relaunches the app with it, Android 13+, Chrome (reloads the page).
+
+Argument: string.
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

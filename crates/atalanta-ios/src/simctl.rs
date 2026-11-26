@@ -148,6 +148,12 @@ impl Simctl {
             .map(|_| ())
     }
 
+    pub async fn set_appearance(&self, device_id: &str, appearance: &str) -> Result<()> {
+        self.run(&["ui", device_id, "appearance", appearance])
+            .await
+            .map(|_| ())
+    }
+
     /// Shut down a simulator device.
     pub async fn shutdown(&self, device_id: &str) -> Result<()> {
         debug!(device = device_id, "shutting down simulator");

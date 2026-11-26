@@ -347,6 +347,23 @@ It works on an iOS simulator (`simctl location`), an Android emulator (`emu geo 
 geolocation permission is granted and the position overridden). A real iPhone or Android phone can't be moved from
 the host, so there it fails as unsupported.
 
+`setAppearance: dark` (or `light`) switches dark mode: `simctl ui` on an iOS simulator, `cmd uimode night` on Android
+(emulator or phone), `prefers-color-scheme` in Chrome. `setLocale` takes a BCP 47 tag:
+
+```yaml
+tests:
+  - name: French strings show
+    steps:
+      - launchApp
+      - setLocale: fr-FR
+      - assertVisible: "Bonjour"
+```
+
+On iOS (simulator or device) it relaunches the app cold with `-AppleLanguages (fr-FR) -AppleLocale fr_FR`; the
+locale lasts until the app is next launched without them. On Android 13 and later it sets the app's own language
+(`cmd locale set-app-locales`) and the app redraws in it. In Chrome it overrides `navigator.language`, Intl and the
+`Accept-Language` header, then reloads the page.
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

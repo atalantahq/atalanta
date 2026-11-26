@@ -3182,6 +3182,37 @@ impl PlatformDriver for IosDriver {
             .set_location(device_id, latitude, longitude)
             .await
     }
+
+    async fn set_appearance(
+        &self,
+        device_id: &str,
+        appearance: atalanta_common::Appearance,
+    ) -> Result<()> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "setAppearance needs a simulator: a real iPhone's appearance can't be set from the host"
+                    .into(),
+            ));
+        }
+        self.simctl
+            .set_appearance(device_id, appearance.as_str())
+            .await
+    }
+
+    /// A cold relaunch with the locale as launch arguments; it lasts until
+    /// the app is next launched without them.
+    async fn set_locale(&self, device_id: &str, app_id: &str, locale: &str) -> Result<()> {
+        let mut args = LaunchArgs::default();
+        args.inner.insert(
+            "AppleLanguages".into(),
+            LaunchArg::Str(format!("({locale})")),
+        );
+        args.inner.insert(
+            "AppleLocale".into(),
+            LaunchArg::Str(locale.replace('-', "_")),
+        );
+        self.launch_app_with(device_id, app_id, false, &args).await
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
@@ -4717,6 +4748,29 @@ mod sync_port_tests {
             .filter_map(|l| l.split_whitespace().nth(3).map(str::to_string))
             .collect();
         assert_eq!(calls, ["override", "clear", "override"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn set_appearance_runs_simctl_ui() {
+        let dir = std::env::temp_dir().join(format!("atalanta-appearance-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv");
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(&xcrun, &format!("echo \"$*\" >> '{}'", log.display()));
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        d.set_appearance(SIM, Appearance::Dark).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap().trim(),
+            format!("simctl ui {SIM} appearance dark")
+        );
+        let err = d
+            .set_appearance("00008110-000864C80A80802E", Appearance::Dark)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

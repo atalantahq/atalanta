@@ -34,6 +34,8 @@ impl<'a> TestExecutor<'a> {
                 | Action::HideKeyboard
                 | Action::Repeat { .. }
                 | Action::SetLocation { .. }
+                | Action::SetAppearance { .. }
+                | Action::SetLocale { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -976,6 +978,10 @@ impl<'a> TestExecutor<'a> {
                 .set_location(device_id, *latitude, *longitude)
                 .await
                 .map(|_| ()),
+            Action::SetAppearance { appearance } => {
+                self.driver.set_appearance(device_id, *appearance).await
+            }
+            Action::SetLocale { locale } => self.driver.set_locale(device_id, app_id, locale).await,
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;
                 Ok(())

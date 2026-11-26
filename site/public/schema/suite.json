@@ -3109,6 +3109,203 @@
         },
         {
           "additionalProperties": false,
+          "description": "Dark or light mode: iOS simulator, Android, Chrome.",
+          "properties": {
+            "checkpoint": {
+              "description": "The claim an AI check confirms after this step under verify: checkpoints or strict (on natural-language steps also true: their own waitUntil or intent)",
+              "type": "string"
+            },
+            "optional": {
+              "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it",
+              "type": "boolean"
+            },
+            "setAppearance": {
+              "enum": [
+                "dark",
+                "light"
+              ],
+              "type": "string"
+            },
+            "settle": {
+              "description": "This step's settle: none (act and move on), auto, or its own timings",
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "off",
+                    "auto"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "cap_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quietMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quiet_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactionMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reaction_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "timeout_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "setAppearance"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The app's locale, a BCP 47 tag (`fr-FR`): iOS relaunches the app with it, Android 13+, Chrome (reloads the page).",
+          "properties": {
+            "checkpoint": {
+              "description": "The claim an AI check confirms after this step under verify: checkpoints or strict (on natural-language steps also true: their own waitUntil or intent)",
+              "type": "string"
+            },
+            "optional": {
+              "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it",
+              "type": "boolean"
+            },
+            "setLocale": {
+              "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$",
+              "type": "string"
+            },
+            "settle": {
+              "description": "This step's settle: none (act and move on), auto, or its own timings",
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "off",
+                    "auto"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "cap_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quietMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quiet_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactionMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reaction_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "timeout_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "setLocale"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Press a key (`back`, `home`, `enter`, …).",
           "properties": {
             "checkpoint": {

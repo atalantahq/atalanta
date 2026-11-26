@@ -152,6 +152,14 @@ fn action_arg(action: &str) -> Value {
             }),
             &["latitude", "longitude"],
         ),
+        "setAppearance" => json!({
+            "type": "string",
+            "enum": ["dark", "light"]
+        }),
+        "setLocale" => json!({
+            "type": "string",
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$"
+        }),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",
@@ -979,6 +987,8 @@ mod tests {
                 ),
                 "repeat" => format!("{a}: {{ times: 2, while: {{ visible: {{ text: \"x\" }} }}, steps: [tap: {{ text: \"x\" }}] }}"),
                 "setLocation" => format!("{a}: {{ latitude: 51.5, longitude: -0.1 }}"),
+                "setAppearance" => format!("{a}: dark"),
+                "setLocale" => format!("{a}: fr-FR"),
                 _ => format!("{a}: \"tap the button\""),
             }
         };

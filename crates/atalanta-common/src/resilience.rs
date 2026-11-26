@@ -980,6 +980,34 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn set_appearance(
+        &self,
+        device_id: &str,
+        appearance: crate::types::Appearance,
+    ) -> Result<()> {
+        let did = device_id.to_string();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let inner = self.inner.clone();
+            async move { inner.set_appearance(&did, appearance).await }
+        })
+        .await
+    }
+
+    async fn set_locale(&self, device_id: &str, app_id: &str, locale: &str) -> Result<()> {
+        let did = device_id.to_string();
+        let app = app_id.to_string();
+        let loc = locale.to_string();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let app = app.clone();
+            let loc = loc.clone();
+            let inner = self.inner.clone();
+            async move { inner.set_locale(&did, &app, &loc).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1235,6 +1263,12 @@ mod tests {
             Ok(true)
         }
         async fn set_location(&self, _: &str, _: f64, _: f64) -> Result<()> {
+            Ok(())
+        }
+        async fn set_appearance(&self, _: &str, _: crate::types::Appearance) -> Result<()> {
+            Ok(())
+        }
+        async fn set_locale(&self, _: &str, _: &str, _: &str) -> Result<()> {
             Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
@@ -1565,6 +1599,34 @@ mod tests {
         }));
         let d = ResilientDriver::new(inner.clone());
         d.set_location("d", 51.5, -0.1).await.unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn set_appearance_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(|| AtalantaError::AssertionFailed {
+            expected: "reachable".into(),
+            actual: "covered".into(),
+            selector: String::new(),
+            screenshot: None,
+        }));
+        let d = ResilientDriver::new(inner.clone());
+        d.set_appearance("d", crate::types::Appearance::Dark)
+            .await
+            .unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn set_locale_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(|| AtalantaError::AssertionFailed {
+            expected: "reachable".into(),
+            actual: "covered".into(),
+            selector: String::new(),
+            screenshot: None,
+        }));
+        let d = ResilientDriver::new(inner.clone());
+        d.set_locale("d", "com.example.app", "fr-FR").await.unwrap();
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 
