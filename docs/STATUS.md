@@ -31,6 +31,7 @@ Each feature has one of four states:
 | Feature | State | Not yet verified |
 |---|---|---|
 | Parser, validator, schema, selectors, settle, healing, visual comparison | Host tests | Covered on devices indirectly by the smoke and test-app suites |
+| Healed selectors written as a patch (`healed.patch`) | Host tests, including `git apply` | A healed run on a device |
 | `launchApp` arguments reaching the app | Hardware (iPhone 12), Verified (Android emulator) | — |
 | Parallel runs, sharding, retries on another device | Verified | Large device pools |
 | `http` steps and API-only suites | Verified (local servers and TLS, macOS and Linux) | — |
@@ -84,9 +85,13 @@ Each feature has one of four states:
 | Feature | State | Not yet verified |
 |---|---|---|
 | `atalanta explore` with a real model | Verified (trust-benchmark pilot, AndroidWorld runs) | iOS observation geometry; the second-pass repair options |
+| Prompt injection from on-screen text | Host tests with a scripted model that obeys the screen (`crates/atalanta-explore/tests/injection.rs`) | A real model; a secret can be steered into a non-password field ([SECURITY.md](SECURITY.md), A-4) |
+| Secure fields blacked out in screenshots sent to a model (`verify:`, `explore`, MCP `screenshot`) | Host tests | A device or simulator screenshot |
+| Spend per written test, repair included (`explore` summary and `--json`) | Host tests | A run with a real model |
 | Trust gates (`atalanta gate`, `verify-change`) | Hardware (iPhone 12, Android tablet) | — |
 | Agent commands (`snapshot`, `tap`, `type`, `export`) | Verified; Hardware (tablet) | — |
 | MCP server | Verified (Android emulator) | iOS over MCP |
+| MCP tasks extension (2026-07-28) for `run`, `run_task` and `verify_change` | Host tests; polling only | A client that uses the extension; `notifications/tasks` is not implemented |
 | `atalanta mcp install` | Host tests | The client apps reading the written config |
 | AI providers (Anthropic, OpenAI-compatible, Azure, Bedrock, Vertex) | Host tests against mock servers; the pilot used Anthropic | The other providers against their real APIs |
 | Default models | Provisional | `atalanta nl-eval --recommend` with real keys |
