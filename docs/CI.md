@@ -298,9 +298,12 @@ An `atalanta run --daemon` client's decision is used for its run.
 
 Atalanta drives a device from the machine it runs on: Android over `adb`, iOS through a runner it reaches over HTTP. A device cloud works only if it gives the CI job that kind of access to a device. One that only takes an instrumentation APK or an XCTest bundle and runs it for you can't run Atalanta.
 
-- **Firebase Test Lab** only runs uploaded test bundles, and Google is shutting it down on 30 September 2027. Atalanta can't use it.
-- **Clouds that hand you `adb` to a real or virtual Android device** (some offer `adb connect host:port` through a tunnel): set the device's serial with `--device` after `adb connect`. None has been tried yet.
-- **iOS** needs a runner on the device that the job can reach on a port; no cloud offering that has been tried yet.
+- **Firebase Test Lab** only runs uploaded test bundles, and Google is shutting it down on 30 September 2027. Atalanta can't use it. Not tried.
+- **Google's replacement, the Developer Device Platform** (`gcloud beta device-run`), is documented as test execution too: instrumentation tests, executables and XCTests. A Device Streaming API that reaches a device over ADB would work with Atalanta, but its documentation does not show one yet. Not tried.
+- **BrowserStack device tunneling** connects a real device to your machine as if it were on USB, so `adb` sees it, and is tied to an Appium session started with BrowserStack's SDK. If `adb devices` lists the device, pass its serial with `--device`. Not tried.
+- **AWS Device Farm** runs a test spec on a host with the device attached over `adb`. If that host can run `atalanta` (a static Linux binary), the same `--device` route would work. Not tried.
+- **Other clouds that hand you `adb`** to a real or virtual Android device (some offer `adb connect host:port` through a tunnel): set the device's serial with `--device` after `adb connect`. Not tried.
+- **iOS** needs a runner on the device that the job can reach on a port; no cloud offering has been tried.
 
 Until one is, a nightly job on a self-hosted macOS runner with a cabled phone is the way to run real devices in CI.
 
