@@ -209,7 +209,7 @@ Assertions and scrolls never heal.
 - `report` (the default in CI): fail the step and show the proposed patch.
 - `off`.
 
-Heals are written to `.atalanta/healed-selectors.json`. `atalanta heal --accept` rewrites the suite and keeps its comments. `--reject` stores the pair in `.atalanta/heal-rejected.json`, and that pair is never proposed again.
+Heals are written to `.atalanta/healed-selectors.json`. `atalanta heal --accept` rewrites the suite and keeps its comments. Each run that healed also writes those rewrites as `healed.patch` (a unified diff of the suite) in its results directory. `--reject` stores the pair in `.atalanta/heal-rejected.json`, and that pair is never proposed again.
 
 ## Natural-language steps
 

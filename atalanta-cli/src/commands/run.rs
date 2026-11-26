@@ -2148,6 +2148,31 @@ fn write_reports(
             report_codes.push(5);
         }
     }
+    // The heals of this run as a patch to the suite; never fails the run.
+    let test_names: Vec<&str> = result.tests.iter().map(|t| t.test_name.as_str()).collect();
+    match super::heal::write_patch(
+        &args.config,
+        &test_names,
+        artifacts_dir,
+        std::path::Path::new(super::heal::HEALED_FILE),
+    ) {
+        Ok(Some((path, n))) => {
+            let displayed = path.display();
+            println!(
+                "{} Healed {n} selector(s): review {displayed} and apply it with `git apply {displayed}`, or run `atalanta heal --accept --config {config}`",
+                "=>".cyan().bold(),
+                config = args.config
+            );
+        }
+        Ok(None) => {}
+        Err(e) => {
+            eprintln!(
+                "{} healed patch: {}",
+                "warning:".yellow().bold(),
+                atalanta_common::redact::redact(&e.to_string())
+            );
+        }
+    }
     combined_exit(&report_codes)
 }
 

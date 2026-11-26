@@ -13,7 +13,8 @@ use atalanta_core::healing::HealedMapping;
 use clap::Args;
 use colored::Colorize;
 
-const HEALED_FILE: &str = ".atalanta/healed-selectors.json";
+/// The healed-selector log written by the last run.
+pub(crate) const HEALED_FILE: &str = ".atalanta/healed-selectors.json";
 
 #[derive(Args)]
 pub struct HealArgs {
@@ -69,47 +70,14 @@ pub fn execute(args: HealArgs) -> anyhow::Result<i32> {
         return Ok(0);
     }
 
-    let mut yaml =
+    let yaml =
         std::fs::read_to_string(&args.config).map_err(|e| usage_err!("{}: {e}", args.config))?;
     // Only the lines of steps are edited: a flow `id:`, a test name or any
     // other `key: value` equal to the old value stays as it is (VEL-032).
     let in_steps = step_lines(&yaml)?;
-    let mut applied = 0;
-    let mut manual = 0;
-    for (i, m) in unique(&mappings).into_iter().enumerate() {
-        let no = i + 1;
-        let test = m.test.as_deref().unwrap_or("?");
-        match m.rewrite() {
-            Some((key, old, new)) => {
-                let (updated, n) = replace_in_steps(&yaml, &in_steps, &key, &old, &new);
-                println!(
-                    "  {no}. {} {key}: {old:?} → {key}: {new:?}  ({:.0}% match, test \"{test}\"{})",
-                    if n > 0 { "✓".green() } else { "?".yellow() },
-                    m.confidence * 100.0,
-                    if n == 0 {
-                        ", not found in the suite".to_string()
-                    } else if n > 1 {
-                        format!(", {n} places")
-                    } else {
-                        String::new()
-                    }
-                );
-                if n > 0 {
-                    yaml = updated;
-                    applied += 1;
-                }
-            }
-            None => {
-                manual += 1;
-                println!(
-                    "  {no}. {} {} → {}  ({:.0}% match, test \"{test}\"): edit by hand",
-                    "?".yellow(),
-                    m.original_selector,
-                    m.healed_selector,
-                    m.confidence * 100.0
-                );
-            }
-        }
+    let (yaml, listing, applied, manual) = apply_heals(&yaml, &in_steps, &mappings);
+    for line in listing {
+        println!("{line}");
     }
 
     if !args.accept {
@@ -181,6 +149,189 @@ fn unique(mappings: &[HealedMapping]) -> Vec<&HealedMapping> {
         .iter()
         .filter(|m| seen.insert((m.original_selector.clone(), m.healed_selector.clone())))
         .collect()
+}
+
+/// Every unique heal applied to `yaml` (step lines only): the rewritten
+/// YAML, the listing `atalanta heal` prints, and the applied and manual
+/// counts.
+fn apply_heals(
+    yaml: &str,
+    in_steps: &[bool],
+    mappings: &[HealedMapping],
+) -> (String, Vec<String>, usize, usize) {
+    let mut out = yaml.to_string();
+    let mut listing = Vec::new();
+    let mut applied = 0;
+    let mut manual = 0;
+    for (i, m) in unique(mappings).into_iter().enumerate() {
+        let no = i + 1;
+        let test = m.test.as_deref().unwrap_or("?");
+        match m.rewrite() {
+            Some((key, old, new)) => {
+                let (updated, n) = replace_in_steps(&out, in_steps, &key, &old, &new);
+                listing.push(format!(
+                    "  {no}. {} {key}: {old:?} → {key}: {new:?}  ({:.0}% match, test \"{test}\"{})",
+                    if n > 0 { "✓".green() } else { "?".yellow() },
+                    m.confidence * 100.0,
+                    if n == 0 {
+                        ", not found in the suite".to_string()
+                    } else if n > 1 {
+                        format!(", {n} places")
+                    } else {
+                        String::new()
+                    }
+                ));
+                if n > 0 {
+                    out = updated;
+                    applied += 1;
+                }
+            }
+            None => {
+                manual += 1;
+                listing.push(format!(
+                    "  {no}. {} {} → {}  ({:.0}% match, test \"{test}\"): edit by hand",
+                    "?".yellow(),
+                    m.original_selector,
+                    m.healed_selector,
+                    m.confidence * 100.0
+                ));
+            }
+        }
+    }
+    (out, listing, applied, manual)
+}
+
+/// A git-style unified diff of `old` and `new` for the file at `path`, with
+/// three lines of context. The heal rewrite edits text inside lines only, so
+/// the two are compared line by line.
+pub fn unified_diff(path: &str, old: &str, new: &str) -> String {
+    const CONTEXT: usize = 3;
+    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+    debug_assert_eq!(old_lines.len(), new_lines.len());
+    let changed: Vec<usize> = (0..old_lines.len())
+        .filter(|&i| old_lines[i] != new_lines[i])
+        .collect();
+    let Some(&first) = changed.first() else {
+        return String::new();
+    };
+    let mut hunks = vec![(first, first)];
+    for &i in &changed[1..] {
+        let last = hunks.last_mut().expect("one hunk at least");
+        if i - last.1 <= 2 * CONTEXT {
+            last.1 = i;
+        } else {
+            hunks.push((i, i));
+        }
+    }
+    let mut out = format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n");
+    let mut line = |sign: char, text: &str| {
+        out.push(sign);
+        out.push_str(text);
+        if !text.ends_with('\n') {
+            out.push_str("\n\\ No newline at end of file\n");
+        }
+    };
+    for (first, last) in hunks {
+        let lo = first.saturating_sub(CONTEXT);
+        let hi = (last + CONTEXT + 1).min(old_lines.len());
+        line(
+            '@',
+            &format!("@ -{},{n} +{},{n} @@\n", lo + 1, lo + 1, n = hi - lo),
+        );
+        for i in lo..hi {
+            if old_lines[i] == new_lines[i] {
+                line(' ', old_lines[i]);
+            } else {
+                line('-', old_lines[i]);
+                line('+', new_lines[i]);
+            }
+        }
+    }
+    out
+}
+
+/// Write `healed.patch` into `artifacts_dir` from the healed log, for the
+/// tests of this run only. Returns the patch path and how many selectors it
+/// rewrites, or `Ok(None)` when there is nothing to write (missing log, no
+/// entries for these tests, nothing applied, or the rewrite wouldn't validate).
+///
+/// It does not modify the suite or the heal log.
+pub fn write_patch(
+    config: &str,
+    tests: &[&str],
+    artifacts_dir: &str,
+    log: &std::path::Path,
+) -> anyhow::Result<Option<(std::path::PathBuf, usize)>> {
+    let log_text = match std::fs::read_to_string(log) {
+        Ok(t) => t,
+        Err(_) => return Ok(None),
+    };
+    let mappings: Vec<HealedMapping> = match serde_json::from_str(&log_text) {
+        Ok(m) => m,
+        Err(_) => return Ok(None),
+    };
+    if mappings.is_empty() {
+        return Ok(None);
+    }
+    let wanted: Vec<HealedMapping> = mappings
+        .into_iter()
+        .filter(|m| m.test.as_deref().is_some_and(|t| tests.contains(&t)))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+
+    let yaml = std::fs::read_to_string(config).map_err(|e| usage_err!("{}: {e}", config))?;
+    let in_steps = step_lines(&yaml)?;
+    let (rewritten, _, applied, _) = apply_heals(&yaml, &in_steps, &wanted);
+    if applied == 0 {
+        return Ok(None);
+    }
+    check_rewritten(&rewritten).map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let diff_path = rel_path_for_diff(config);
+    let diff = unified_diff(&diff_path, &yaml, &rewritten);
+
+    let patch_path = std::path::Path::new(artifacts_dir).join("healed.patch");
+    std::fs::create_dir_all(artifacts_dir)?;
+    std::fs::write(&patch_path, &diff)?;
+    Ok(Some((patch_path, applied)))
+}
+
+/// The path used in the diff header: relative to the root of the git work
+/// tree that contains `config` (walking its ancestors for a `.git` entry,
+/// file or dir), otherwise relative to the current directory, forward slashes.
+fn rel_path_for_diff(config: &str) -> String {
+    let canonical =
+        std::fs::canonicalize(config).unwrap_or_else(|_| std::path::PathBuf::from(config));
+    let mut dir = canonical
+        .parent()
+        .unwrap_or(std::path::Path::new("."))
+        .to_path_buf();
+    let mut root = None;
+    loop {
+        if dir.join(".git").exists() {
+            root = Some(dir.clone());
+            break;
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    let base = root.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    let rel = canonical
+        .strip_prefix(&base)
+        .unwrap_or(&canonical)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().replace('\\', "/"))
+        .collect::<Vec<_>>()
+        .join("/");
+    if rel.is_empty() {
+        config.replace('\\', "/")
+    } else {
+        rel
+    }
 }
 
 /// The (selector, heal) pairs `--reject <which>` names: a listing number,
@@ -325,7 +476,13 @@ fn replace_selector_value(yaml: &str, key: &str, old: &str, new: &str) -> (Strin
 }
 
 fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    format!(
+        "\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
+    )
 }
 
 #[cfg(test)]
@@ -445,5 +602,240 @@ tests:
         // The old whole-file replace renamed the flow and broke the suite.
         let (broken, _) = replace_selector_value(yaml, "id", "login", "login_button");
         assert!(check_rewritten(&broken).is_err());
+    }
+
+    #[test]
+    fn unified_diff_of_a_one_line_change() {
+        let old = "a\nb\nc\nd\ne\n";
+        let new = "a\nb\nX\nd\ne\n";
+        let diff = unified_diff("suite.yaml", old, new);
+        let expected = concat!(
+            "diff --git a/suite.yaml b/suite.yaml\n",
+            "--- a/suite.yaml\n",
+            "+++ b/suite.yaml\n",
+            "@@ -1,5 +1,5 @@\n",
+            " a\n",
+            " b\n",
+            "-c\n",
+            "+X\n",
+            " d\n",
+            " e\n",
+        );
+        assert_eq!(diff, expected);
+    }
+
+    #[test]
+    fn unified_diff_is_empty_when_unchanged() {
+        assert_eq!(unified_diff("suite.yaml", "a\nb\n", "a\nb\n"), "");
+    }
+
+    #[test]
+    fn unified_diff_marks_a_last_line_without_a_newline() {
+        let diff = unified_diff("s.yaml", "a\nb\nc", "a\nb\nC");
+        assert!(
+            diff.ends_with(
+                "@@ -1,3 +1,3 @@\n a\n b\n-c\n\\ No newline at end of file\n+C\n\\ No newline at end of file\n"
+            ),
+            "{diff}"
+        );
+        // Far from the end, the last line is not in the hunk and gets no marker.
+        let old = "1\n2\n3\n4\n5\n6\n7\n8\n9";
+        let diff = unified_diff("s.yaml", old, &old.replace('1', "one"));
+        assert!(!diff.contains("No newline"), "{diff}");
+        assert!(
+            diff.contains("@@ -1,4 +1,4 @@\n-1\n+one\n 2\n 3\n 4\n"),
+            "{diff}"
+        );
+    }
+
+    #[test]
+    fn the_patch_applies_with_git_apply() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("skip: git not on PATH");
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        std::process::Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .current_dir(root.path())
+            .status()
+            .unwrap();
+        let suite = root.path().join("e2e/login.yaml");
+        std::fs::create_dir_all(suite.parent().unwrap()).unwrap();
+        let yaml = "appId: com.example.app
+flows:
+  - id: login
+    steps:
+      - tap: { id: login }
+tests:
+  - name: t
+    steps:
+      - tap: { text: \"Log in\" }
+      - assertVisible:
+          text: \"Log in\"
+";
+        std::fs::write(&suite, yaml).unwrap();
+
+        let log = root.path().join("healed-selectors.json");
+        let heal = |from: &str, to: &str| {
+            format!(
+                r#"{{"original_selector":"text=\"{from}\"","healed_selector":"text=\"{to}\"",
+                "confidence":0.9,"matched_attributes":{{"platform_id":"b","label":null,
+                "text":"{to}","element_type":"Button","bounds":[0,0,1,1]}},
+                "healed_at":"now","test":"t"}}"#
+            )
+        };
+        let text = format!(
+            "[{},{}]",
+            heal("Log in", "Sign in"),
+            heal("Log in", "Sign in")
+        );
+        std::fs::write(&log, text).unwrap();
+
+        let artifacts = root.path().join("artifacts");
+        let res = write_patch(
+            suite.to_string_lossy().as_ref(),
+            &["t"],
+            artifacts.to_string_lossy().as_ref(),
+            &log,
+        )
+        .unwrap();
+        let (path, n) = res.unwrap();
+        assert_eq!(n, 1, "two identical heals count once");
+        // the suite file is untouched
+        assert_eq!(std::fs::read_to_string(&suite).unwrap(), yaml);
+
+        // the patch path is git-root-relative, forward slashes
+        assert_eq!(path.file_name().unwrap(), "healed.patch");
+        let patch_rel = path
+            .strip_prefix(root.path())
+            .unwrap()
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().replace('\\', "/"))
+            .collect::<Vec<_>>()
+            .join("/");
+
+        let run = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(root.path())
+                .status()
+                .unwrap()
+        };
+        assert!(run(&["apply", "--check", &patch_rel]).success());
+        assert!(run(&["apply", &patch_rel]).success());
+
+        let patched = std::fs::read_to_string(&suite).unwrap();
+        let mappings: Vec<HealedMapping> =
+            serde_json::from_str(&std::fs::read_to_string(&log).unwrap()).unwrap();
+        let wanted: Vec<HealedMapping> = mappings
+            .into_iter()
+            .filter(|m| m.test.as_deref() == Some("t"))
+            .collect();
+        let in_steps = step_lines(yaml).unwrap();
+        let (expected, ..) = apply_heals(yaml, &in_steps, &wanted);
+        assert_eq!(patched, expected);
+        assert!(patched.contains("text: \"Sign in\""));
+        assert!(patched.contains("id: login"), "flow id untouched");
+    }
+
+    #[test]
+    fn the_patch_applies_without_trailing_newline() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("skip: git not on PATH");
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        std::process::Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .current_dir(root.path())
+            .status()
+            .unwrap();
+        let suite = root.path().join("login.yaml");
+        let yaml = "appId: com.example.app
+tests:
+  - name: t
+    steps:
+      - tap: { text: \"Log in\" }
+";
+        std::fs::write(&suite, yaml.trim_end()).unwrap();
+
+        let log = root.path().join("healed-selectors.json");
+        std::fs::write(
+            &log,
+            r#"[{"original_selector":"text=\"Log in\"","healed_selector":"text=\"Sign in\"",
+            "confidence":0.9,"matched_attributes":{"platform_id":"b","label":null,
+            "text":"Sign in","element_type":"Button","bounds":[0,0,1,1]},
+            "healed_at":"now","test":"t"}]"#,
+        )
+        .unwrap();
+
+        let artifacts = root.path().join("artifacts");
+        let res = write_patch(
+            suite.to_string_lossy().as_ref(),
+            &["t"],
+            artifacts.to_string_lossy().as_ref(),
+            &log,
+        )
+        .unwrap();
+        let (path, _n) = res.unwrap();
+        let patch_rel = path
+            .strip_prefix(root.path())
+            .unwrap()
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().replace('\\', "/"))
+            .collect::<Vec<_>>()
+            .join("/");
+        let run = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(root.path())
+                .status()
+                .unwrap()
+        };
+        assert!(run(&["apply", "--check", &patch_rel]).success());
+        assert!(run(&["apply", &patch_rel]).success());
+        let patched = std::fs::read_to_string(&suite).unwrap();
+        assert!(patched.contains("text: \"Sign in\""));
+    }
+
+    #[test]
+    fn write_patch_ignores_heals_of_other_tests() {
+        let dir = tempfile::tempdir().unwrap();
+        let suite = dir.path().join("suite.yaml");
+        std::fs::write(
+            &suite,
+            "tests:\n  - name: t\n    steps:\n      - tap: { text: \"Log in\" }\n",
+        )
+        .unwrap();
+        let log = dir.path().join("healed-selectors.json");
+        std::fs::write(
+            &log,
+            r#"[{"original_selector":"text=\"Log in\"","healed_selector":"text=\"Sign in\"",
+            "confidence":0.9,"matched_attributes":{"platform_id":"b","label":null,
+            "text":"Sign in","element_type":"Button","bounds":[0,0,1,1]},
+            "healed_at":"now","test":"other"}]"#,
+        )
+        .unwrap();
+        let artifacts = dir.path().join("artifacts");
+        let res = write_patch(
+            suite.to_string_lossy().as_ref(),
+            &["t"],
+            artifacts.to_string_lossy().as_ref(),
+            &log,
+        )
+        .unwrap();
+        assert!(res.is_none());
+        assert!(!artifacts.join("healed.patch").exists());
     }
 }
