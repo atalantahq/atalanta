@@ -92,6 +92,7 @@ Each feature has one of four states:
 | Chrome driver: roles, frames, mocks, device profiles, parallel contexts | Verified (macOS and Linux) | — |
 | Popups and new tabs, iframe banners, per-key typing | Verified (macOS) | Linux |
 | Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
+| A click on a cross-origin frame that has not painted yet: retried, and `inputText` fails instead of losing the text | Host tests and headless Chrome (macOS), including under load | A real payment page |
 | Safari | Out of scope before 1.0 | — |
 
 ### Agents and AI
