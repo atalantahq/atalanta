@@ -124,11 +124,13 @@ MiniWoB++ is a set of small web tasks: filling forms, clicking buttons, picking 
 
 ### Speed against Maestro (Android)
 
-The same 8-step test on the Android Settings app, written once for each tool and run on the same emulator, timed from the moment the command starts until it exits:
+The same 8-step test on the Android Settings app, written once for each tool and run from each tool's CLI on the same emulator. The time is the wall clock of the whole command, from process start to exit: startup, device connection, driver setup, the steps and the report. 12 measured rounds per tool, alternating which goes first, after one discarded warm-up round each; all 24 runs passed.
 
-| Tool | Time |
-|---|---|
-| Atalanta | 3.7 s |
-| Maestro | 26–27 s |
+| Tool | Median | p90 | Fastest to slowest |
+|---|---|---|---|
+| Atalanta 0.2.1 | 2.6 s | 3.7 s | 2.3 to 6.5 s |
+| Maestro 2.3.0 | 30.7 s | 44.3 s | 17.4 to 47.1 s |
 
-**Why it's unofficial:** this was one manual run. The script to repeat it, [`bench/head-to-head/`](../bench/head-to-head/), has not been run and recorded yet.
+Maestro's median was about 12 times Atalanta's, and its runs varied a lot more. The earlier manual figure (3.7 s against 26 to 27 s) was close for Maestro and slower for Atalanta than this run.
+
+Measured 2026-11-27 on an Apple M5 Pro, macOS 27.0.1, with the Android 34 Google APIs arm64 image (`zii_arm64`) running headless. Other work was running on the same Mac, so absolute times, Maestro's spread especially, will differ on a quiet machine. This is one flow on one emulator: no per-step times, no iOS, no real devices. Raw numbers and versions are in [`bench/head-to-head/results/2026-11-27-m5pro/`](../bench/head-to-head/results/2026-11-27-m5pro/); `bench/head-to-head/run.sh` repeats it.
