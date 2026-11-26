@@ -373,9 +373,15 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
     let mut out = Vec::new();
     for (name, steps) in tests.chain(flows) {
         for (i, step) in steps.iter().enumerate() {
-            let c = can(&step.action);
-            if c != Can::Yes {
-                out.push((name, i, step, c));
+            let mut pending = vec![step];
+            while let Some(step) = pending.pop() {
+                if let Action::Repeat { steps, .. } = &step.action {
+                    pending.extend(steps.iter().rev());
+                }
+                let c = can(&step.action);
+                if c != Can::Yes {
+                    out.push((name, i, step, c));
+                }
             }
         }
     }
@@ -915,6 +921,22 @@ mod tests {
         let e = validate_suite(&suite("Nokia 3310")).unwrap_err();
         assert!(matches!(e, AtalantaError::Config(_)), "{e}");
         assert!(e.to_string().contains("Pixel 7"), "{e}");
+    }
+
+    #[test]
+    fn the_capability_check_looks_inside_a_repeat() {
+        let suite = |body: &str| {
+            crate::parse_suite_from_str(&format!(
+                "appId: x\nconfig:\n  platform: android\ntests:\n  - name: t\n    steps:\n      - repeat:\n          times: 2\n          steps:\n            - repeat:\n                times: 2\n                steps:\n                  - {body}\n"
+            ))
+            .unwrap()
+        };
+        check_capabilities(&suite("tap: { text: Add }")).unwrap();
+        let e = check_capabilities(&suite("mockRequest: { url: /a, status: 200 }")).unwrap_err();
+        assert!(
+            e.to_string().contains("mockRequest works only on the web"),
+            "{e}"
+        );
     }
 
     #[test]
