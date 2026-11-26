@@ -57,7 +57,7 @@ Or build from a checkout: `cargo install --path atalanta-cli --locked`.
 
 To try the YAML first, the [playground](https://atalanta.sh/playground/) checks a suite in your browser and runs API tests there.
 
-Start an emulator or simulator with your app installed, then:
+No device? `atalanta init -p web --url https://example.com --run` writes and runs a first test in headless Chrome. Otherwise start an emulator or simulator with your app installed, then:
 
 ```bash
 atalanta doctor          # checks adb, Xcode, devices, Chrome and AI keys; --fix applies the safe fixes
