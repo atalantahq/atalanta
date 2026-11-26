@@ -336,6 +336,9 @@ pub struct IosDriver {
     /// Whether each simulator app links AtalantaSyncProbe, read from its
     /// bundle at the install check.
     probe_linked: std::sync::Mutex<HashMap<(String, String), bool>>,
+    /// `simctl get_app_container` answers per (simulator, app, container):
+    /// ~0.3 s an xcrun call, and they only change with an install.
+    containers: std::sync::Mutex<HashMap<(String, String, &'static str), String>>,
     /// Simulators whose running app doesn't link the probe: no probe port,
     /// so the sync engine doesn't wait out its grace for one (2.5 s).
     no_probe: std::sync::Mutex<std::collections::HashSet<String>>,
@@ -602,6 +605,7 @@ impl IosDriver {
             terminate_timeout: RUNNER_TERMINATE_TIMEOUT,
             sync_ports: std::sync::Mutex::new(HashMap::new()),
             probe_linked: std::sync::Mutex::new(HashMap::new()),
+            containers: Default::default(),
             no_probe: std::sync::Mutex::new(std::collections::HashSet::new()),
             status_bar_frozen: Default::default(),
         }
@@ -774,8 +778,7 @@ impl IosDriver {
             detail,
         };
         let data_path = self
-            .simctl
-            .get_app_container(device_id, app_id, "data")
+            .app_container(device_id, app_id, "data")
             .await
             .map_err(|e| failed(format!("could not resolve {app_id}'s data container: {e}")))?;
         // The subdirectories below are deleted: an empty or relative path
@@ -1506,6 +1509,36 @@ impl IosDriver {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|(d, _), _| d != device_id);
+        self.containers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(d, _, _), _| d != device_id);
+    }
+
+    async fn app_container(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        kind: &'static str,
+    ) -> Result<String> {
+        let key = (device_id.to_string(), app_id.to_string(), kind);
+        if let Some(p) = self
+            .containers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
+            return Ok(p.clone());
+        }
+        let path = self
+            .simctl
+            .get_app_container(device_id, app_id, kind)
+            .await?;
+        self.containers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, path.clone());
+        Ok(path)
     }
 
     /// A simulator app that isn't installed is a config error naming it.
@@ -1523,11 +1556,7 @@ impl IosDriver {
         {
             return Ok(());
         }
-        match self
-            .simctl
-            .get_app_container(device_id, app_id, "app")
-            .await
-        {
+        match self.app_container(device_id, app_id, "app").await {
             Ok(path) => {
                 let bundle = std::path::PathBuf::from(path.trim());
                 let linked = tokio::task::spawn_blocking(move || links_sync_probe(&bundle))
@@ -2562,11 +2591,7 @@ impl PlatformDriver for IosDriver {
         if physical {
             return None;
         }
-        let bundle = self
-            .simctl
-            .get_app_container(device_id, app_id, "app")
-            .await
-            .ok()?;
+        let bundle = self.app_container(device_id, app_id, "app").await.ok()?;
         let meta = std::fs::metadata(std::path::Path::new(&bundle).join("Info.plist")).ok()?;
         let mtime = meta
             .modified()
@@ -2591,10 +2616,7 @@ impl PlatformDriver for IosDriver {
         // Stopped on purpose (as by stopApp): not a crash.
         self.forget_launch(device_id, app_id);
         let _ = self.simctl.terminate(device_id, app_id).await;
-        let container = self
-            .simctl
-            .get_app_container(device_id, app_id, "data")
-            .await?;
+        let container = self.app_container(device_id, app_id, "data").await?;
         let dest = atalanta_common::state_dir(device_id, app_id, name);
         let _ = tokio::fs::remove_dir_all(&dest).await;
         if let Some(parent) = dest.parent() {
@@ -2625,10 +2647,7 @@ impl PlatformDriver for IosDriver {
         if let Some(c) = self.conns.lock().await.get(device_id) {
             c.invalidate();
         }
-        let container = self
-            .simctl
-            .get_app_container(device_id, app_id, "data")
-            .await?;
+        let container = self.app_container(device_id, app_id, "data").await?;
         let container = std::path::PathBuf::from(container);
         // Empty the container, keeping it (its path and permissions belong
         // to the simulator), then clone the saved copy back in.
@@ -4447,6 +4466,40 @@ mod recovery_tests {
             .unwrap_err();
         assert!(matches!(e, AtalantaError::Config(_)), "{e:?}");
         assert!(e.to_string().contains("not installed"), "{e}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn app_containers_are_asked_once_per_install() {
+        let dir = std::env::temp_dir().join(format!("atalanta-containers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let calls = dir.join("calls");
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(
+            &xcrun,
+            &format!(
+                "echo \"$*\" >> '{}'\ncase \"$*\" in\n*get_app_container*) echo /tmp/$5;;\nesac\nexit 0",
+                calls.display()
+            ),
+        );
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        let n = || std::fs::read_to_string(&calls).unwrap().lines().count();
+        assert_eq!(
+            d.app_container(SIM, "a", "data").await.unwrap(),
+            "/tmp/data"
+        );
+        assert_eq!(
+            d.app_container(SIM, "a", "data").await.unwrap(),
+            "/tmp/data"
+        );
+        assert_eq!(d.app_container(SIM, "a", "app").await.unwrap(), "/tmp/app");
+        assert_eq!(n(), 2);
+        d.install_app(SIM, "/tmp/A.app").await.unwrap();
+        let before = n();
+        d.app_container(SIM, "a", "data").await.unwrap();
+        assert_eq!(n(), before + 1, "asked again after an install");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
