@@ -14,6 +14,7 @@ export const GROUPS: GroupDef[] = [
   { title: 'Writing tests', pages: [
     { label: 'Writing suites', slug: 'dsl', source: 'docs/DSL.md' },
     { label: 'DSL reference', slug: 'dsl-reference', source: 'docs/DSL-REFERENCE.md' },
+    { label: 'Cookbook', slug: 'cookbook', source: 'docs/COOKBOOK.md' },
   ]},
   { title: 'Running tests', pages: [
     { label: 'CLI', slug: 'cli', source: 'docs/CLI.md' },

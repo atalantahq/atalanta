@@ -8,6 +8,7 @@
 | [DSL-REFERENCE.md](DSL-REFERENCE.md) | Every action, modifier, selector key, config key and setting. Generated from the schema (`atalanta schema --markdown`); a test fails when it is out of date |
 | [DRIVERS.md](DRIVERS.md) | Android, iOS (simulators; one wired iPhone so far), web, headless, Flutter, the in-app probes |
 | [CLI.md](CLI.md) | Commands, `init`, `doctor`, `run`, `explore` and `inspect` flags, artifacts, failure evidence, exit codes |
+| [COOKBOOK.md](COOKBOOK.md) | Recipes with today's steps: deep links, an OTP from a mail API, an app upgrade, launch arguments for test doubles, and what is not supported |
 | [CI.md](CI.md) | Sharding and shared history, cancelled jobs, secrets, baselines, the opt-in device workflows |
 | [AI-PROVIDERS.md](AI-PROVIDERS.md) | Model providers for natural-language steps, `verify:` checks and `atalanta explore`: presets, environment variables, default models, capabilities, fallbacks |
 | [EXPLORE.md](EXPLORE.md) | `atalanta explore`: an AI agent reaches a goal once and writes a deterministic test with assertions that replays with no model; the loop, the YAML rules, replay and repair, the library API |
