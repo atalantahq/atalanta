@@ -1,0 +1,26 @@
+# A web page with a banner and a counter: conditional runFlow and repeat.
+appId: "data:text/html,%3Cdiv%20id%3D%22b%22%3E%3Cspan%3EBanner%3C%2Fspan%3E%20%3Cbutton%20onclick%3D%22document.getElementById%28%27b%27%29.remove%28%29%22%3EClose%20banner%3C%2Fbutton%3E%3C%2Fdiv%3E%3Cbutton%20onclick%3D%22n%2B%2B%3Bdocument.getElementById%28%27c%27%29.textContent%3D%27Count%3A%20%27%2Bn%22%3EAdd%3C%2Fbutton%3E%3Cp%20id%3D%22c%22%3ECount%3A%200%3C%2Fp%3E%3Cscript%3Evar%20n%3D0%3C%2Fscript%3E"
+name: Conditional flows on the web
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Banner"
+    file: dismiss_banner.yaml
+- runFlow:
+    when:
+      visible: "Never shown"
+    label: Never shown
+    commands:
+      - tapOn: "Never shown"
+- repeat:
+    while:
+      notVisible: "Count: 3"
+    commands:
+      - tapOn: "Add"
+- assertVisible: "Count: 3"
+- repeat:
+    times: 2
+    commands:
+      - tapOn: "Add"
+- assertVisible: "Count: 5"

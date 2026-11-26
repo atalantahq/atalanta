@@ -27,7 +27,6 @@ const UNSUPPORTED_CONSTRUCTS: &[&str] = &[
     "runScript",
     "evalScript",
     "defineVariables",
-    "repeat",
     "condition",
     "assertTrue",
     "assertNoDefectsWithAI",
@@ -278,7 +277,6 @@ impl MaestroMigrator {
             ));
         }
         let mut visiting = HashSet::from([canonical(input)]);
-        let mut unrolled = 0usize;
         let mut ctx = Ctx {
             dir: input.parent().unwrap_or(Path::new(".")).to_path_buf(),
             issues: &mut out.issues,
@@ -287,7 +285,6 @@ impl MaestroMigrator {
             visiting: &mut visiting,
             skipped: &mut out.skipped,
             exec_allow: &mut out.exec_allow,
-            unrolled: &mut unrolled,
             app_id: out.app_id.clone(),
         };
         out.steps = convert_flow(&header, &steps, &lines, &mut ctx);
@@ -317,9 +314,6 @@ struct Ctx<'a> {
     visiting: &'a mut HashSet<PathBuf>,
     skipped: &'a mut usize,
     exec_allow: &'a mut std::collections::BTreeSet<String>,
-    /// Steps produced by unrolling `repeat` blocks so far, across the file
-    /// and its sub-flows: nested repeats multiply, so each one counts.
-    unrolled: &'a mut usize,
     /// The top flow's `appId`, for commands that default to it
     /// (`setPermissions`).
     app_id: String,
@@ -576,10 +570,11 @@ fn convert_steps(steps: &[Value], lines: &[usize], ctx: &mut Ctx) -> Vec<Value> 
         }
         after_long_press = command == "longPressOn";
         if command == "repeat" {
-            if let Some(body) = unroll_repeat(&arg, line, ctx) {
-                out.extend(body);
-                continue;
+            match convert_repeat(&arg, line, ctx) {
+                Some(s) => out.push(s),
+                None => *ctx.skipped += 1,
             }
+            continue;
         }
         if command == "retry" {
             out.extend(inline_retry(&arg, line, ctx));
@@ -741,61 +736,78 @@ const MAESTRO_SCROLL_TIMEOUT_MS: u64 = 20_000;
 /// Most `repeat` blocks to unroll; more would bloat the suite.
 const MAX_UNROLL: u64 = 100;
 
-/// Most steps all the `repeat` blocks of one file may unroll to. Nested
-/// blocks multiply (100 x 100 x 100 is a million steps from a few lines),
-/// and `atalanta run` refuses a test of more than 100 000 steps.
-const MAX_UNROLLED_STEPS: usize = 100_000;
-
-/// `repeat: { times: N, commands: [...] }` with no `while` is exactly the
-/// commands N times over, so it is unrolled. It used to be skipped with a
-/// warning, and the converted test then asserted on work it never did (a
-/// 10-tap counter test checked "Count: 10" with no taps). A `while` loop
-/// depends on the screen at run time and stays unsupported (`None`).
-fn unroll_repeat(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Vec<Value>> {
-    let m = arg.as_mapping()?;
-    if m.contains_key("while") {
-        return None;
-    }
-    let times = match m.get("times")? {
-        Value::Number(n) => n.as_u64()?,
-        Value::String(t) => t.trim().parse().ok()?,
-        _ => return None,
+/// `repeat: { times, while, commands }` as Atalanta's `repeat:`. `None`
+/// (reported) when it can't be: no commands, a `times` that isn't a count
+/// of 1 to 1000, a `while` Atalanta can't check, or neither.
+fn convert_repeat(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
+    let skip = |why: String, ctx: &mut Ctx| {
+        ctx.issues.push(issue(
+            line,
+            Severity::Warning,
+            "repeat",
+            &format!("repeat skipped: {why}"),
+        ));
+        None
     };
-    let commands = m.get("commands")?.as_sequence()?;
-    if times > MAX_UNROLL {
-        ctx.issues.push(issue(
-            line,
-            Severity::Warning,
-            "repeat",
-            &format!("repeat of {times} is over {MAX_UNROLL}; skipped"),
-        ));
-        *ctx.skipped += 1;
-        return Some(vec![]);
+    let Some(m) = arg.as_mapping() else {
+        return skip("it has no commands".into(), ctx);
+    };
+    warn_unused(
+        arg,
+        &["times", "while", "commands", "label"],
+        line,
+        "repeat",
+        ctx,
+    );
+    let mut out = Mapping::new();
+    if let Some(t) = m.get("times") {
+        let n = match t {
+            Value::Number(n) => n.as_u64(),
+            Value::String(t) => t.trim().parse().ok(),
+            _ => None,
+        };
+        match n.filter(|n| (1..=1000).contains(n)) {
+            Some(n) => out.insert(Value::from("times"), Value::from(n)),
+            None => {
+                return skip(
+                    format!("times: {} isn't a count from 1 to 1000", yaml_inline(t)),
+                    ctx,
+                )
+            }
+        };
     }
-    let lines = vec![line; commands.len()];
-    let once = convert_steps(commands, &lines, ctx);
-    let total = once.len().saturating_mul(times as usize);
-    if ctx.unrolled.saturating_add(total) > MAX_UNROLLED_STEPS {
-        ctx.issues.push(issue(
-            line,
-            Severity::Warning,
-            "repeat",
-            &format!(
-                "repeat of {times} x {} step(s) would take the file past {MAX_UNROLLED_STEPS} unrolled steps; skipped",
-                once.len()
-            ),
-        ));
-        *ctx.skipped += 1;
-        return Some(vec![]);
+    if let Some(w) = m.get("while") {
+        match convert_condition(w, line, ctx) {
+            Some(c) => out.insert(Value::from("while"), c),
+            None => {
+                return skip(
+                    format!(
+                    "while: {} can't be checked (only visible, notVisible and platform convert)",
+                    yaml_inline(w)
+                ),
+                    ctx,
+                )
+            }
+        };
     }
-    *ctx.unrolled += total;
+    if out.is_empty() {
+        return skip("it has neither times nor while".into(), ctx);
+    }
+    let Some(commands) = m.get("commands").and_then(Value::as_sequence) else {
+        return skip("it has no commands".into(), ctx);
+    };
+    let steps = convert_steps(commands, &vec![line; commands.len()], ctx);
+    if steps.is_empty() {
+        return skip("none of its commands convert".into(), ctx);
+    }
     ctx.issues.push(issue(
         line,
         Severity::Info,
         "repeat",
-        &format!("repeat unrolled: {} step(s) x {times}", once.len()),
+        &format!("repeat converted: {} step(s)", steps.len()),
     ));
-    Some((0..times).flat_map(|_| once.clone()).collect())
+    out.insert(Value::from("steps"), Value::Sequence(steps));
+    Some(step("repeat", Value::Mapping(out)))
 }
 
 /// How many times a tap command runs: Maestro's `tapOn: {.., repeat: N}`
@@ -893,7 +905,7 @@ fn map(pairs: Vec<(&str, Value)>) -> Value {
 }
 
 /// Why an unsupported command was skipped, and what to write instead.
-fn unsupported_hint(command: &str, arg: &Value) -> &'static str {
+fn unsupported_hint(command: &str) -> &'static str {
     match command {
         "runScript" | "evalScript" => {
             ": Atalanta runs no JavaScript. An HTTP call the script made becomes an `http` \
@@ -927,10 +939,6 @@ fn unsupported_hint(command: &str, arg: &Value) -> &'static str {
             ": an `exec` step can do it with adb or xcrun simctl on the test's device \
              (${ATALANTA_DEVICE_ID}); docs/DSL.md#host-commands-exec"
         }
-        "repeat" if arg.as_mapping().is_some_and(|m| m.contains_key("while")) => {
-            ": a `while` loop depends on the screen at run time; write the steps out, or use \
-             scrollUntilVisible when it scrolls until something shows"
-        }
         _ => "",
     }
 }
@@ -943,7 +951,7 @@ fn convert_step(command: &str, arg: &Value, line: usize, ctx: &mut Ctx) -> Optio
             command,
             &format!(
                 "Unsupported Maestro construct '{command}' was skipped{}",
-                unsupported_hint(command, arg)
+                unsupported_hint(command)
             ),
         ));
         return None;
@@ -2237,67 +2245,48 @@ fn apply_env_defaults(v: &mut Value, defaults: &[(String, String)]) {
     }
 }
 
-/// A `runFlow`'s `when:` as a gate step at the start of the flow: an
-/// `assertVisible` / `assertNotVisible` for `visible:` / `notVisible:`.
-/// `None` for a condition Atalanta can't check (`platform:`, `true:` with
-/// a JavaScript expression).
-fn when_gate(when: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
-    let m = when.as_mapping()?;
-    if m.len() != 1 {
-        return None;
+/// A Maestro `when:` / `while:` as Atalanta's condition map. `None` for
+/// what Atalanta can't check (`true:` with JavaScript, another platform).
+fn convert_condition(when: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
+    let m = when.as_mapping().filter(|m| !m.is_empty())?;
+    let mut out = Mapping::new();
+    for (k, v) in m {
+        let key = k.as_str()?;
+        let value = match key {
+            "visible" | "notVisible" => selector(v, line, "condition", ctx)?,
+            "platform" => {
+                let p = v.as_str()?.to_ascii_lowercase();
+                ["android", "ios", "web"]
+                    .contains(&p.as_str())
+                    .then(|| Value::from(p))?
+            }
+            _ => return None,
+        };
+        out.insert(Value::from(key), value);
     }
-    let (k, v) = m.iter().next()?;
-    let action = match k.as_str()? {
-        "visible" => "assertVisible",
-        "notVisible" => "assertNotVisible",
-        _ => return None,
-    };
-    Some(step(action, selector(v, line, "runFlow", ctx)?))
+    Some(Value::Mapping(out))
 }
 
 /// `runFlow: login.yaml` → `runFlow: login`, with login.yaml converted into
-/// the suite's `flows:` so the suite runs on its own.
+/// the suite's `flows:` so the suite runs on its own; inline `commands:`
+/// become a flow of their own.
 ///
-/// `when:` becomes an optional block (`optional: true` on the `runFlow`:
-/// the first step that fails skips the rest of the flow and the test goes
-/// on). For `visible:` / `notVisible:` the flow is wrapped in one that
-/// first asserts the condition, so when it doesn't hold nothing in the flow
-/// runs, as in Maestro; it waits up to the element timeout to find out,
-/// where Maestro checks once. Other conditions (`platform:`, `true:`) can't
-/// be checked: the flow is attempted and any failure in it is a warning.
+/// `when:` becomes the step's `when:`, checked once before the flow. A
+/// condition Atalanta can't check (`true:` with JavaScript) makes the flow
+/// an optional block instead: attempted every time, a failure in it a
+/// warning.
 fn convert_run_flow(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
     let when = arg.as_mapping().and_then(|m| m.get("when")).cloned();
-    // Maestro's `env:` becomes the call's parameters, on the outermost
-    // runFlow (a `when:` wrapper passes them on to the flow it runs).
+    // Maestro's `env:` becomes the call's parameters.
     let env = arg.as_mapping().and_then(|m| m.get("env")).cloned();
     let call = convert_run_flow_file(arg, line, ctx)?;
     let Some(when) = when else {
         return Some(with_env(call, env));
     };
-    let flow_id = call
-        .as_mapping()
-        .and_then(|m| m.get("runFlow"))
-        .and_then(Value::as_str)
-        .map(String::from)?;
-    let gated = match when_gate(&when, line, ctx) {
-        Some(gate) => {
-            let id = unique_flow_id(&format!("{flow_id}_when"), ctx.flows);
-            ctx.flows.insert(
-                id.clone(),
-                vec![gate, step("runFlow", Value::from(flow_id))],
-            );
-            ctx.issues.push(issue(
-                line,
-                Severity::Info,
-                "runFlow",
-                &format!(
-                    "runFlow `when: {}` became flow '{id}': it checks the condition first and \
-                     runs as an optional block, so the flow is skipped when the condition \
-                     doesn't hold (waiting up to the element timeout to find out)",
-                    yaml_inline(&when)
-                ),
-            ));
-            id
+    let mut m = call.as_mapping()?.clone();
+    match convert_condition(&when, line, ctx) {
+        Some(cond) => {
+            m.insert(Value::from("when"), cond);
         }
         None => {
             ctx.issues.push(issue(
@@ -2305,19 +2294,51 @@ fn convert_run_flow(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
                 Severity::Warning,
                 "runFlow",
                 &format!(
-                    "runFlow `when: {}` can't be checked in Atalanta (only visible/notVisible \
-                     convert); the flow runs as an optional block: it is attempted every \
-                     time and a failure in it is a warning, not a test failure",
+                    "runFlow `when: {}` can't be checked in Atalanta (only visible, notVisible \
+                     and platform convert); the flow runs as an optional block: it is attempted \
+                     every time and a failure in it is a warning, not a test failure",
                     yaml_inline(&when)
                 ),
             ));
-            flow_id
+            m.insert(Value::from("optional"), Value::from(true));
         }
-    };
-    let mut m = Mapping::new();
-    m.insert(Value::from("runFlow"), Value::from(gated));
-    m.insert(Value::from("optional"), Value::from(true));
+    }
     Some(with_env(Value::Mapping(m), env))
+}
+
+/// Inline `runFlow: { commands: [...] }` as a flow of its own, named after
+/// its `label`.
+fn inline_run_flow(m: &Mapping, line: usize, ctx: &mut Ctx) -> Option<Value> {
+    let Some(commands) = m.get("commands").and_then(Value::as_sequence) else {
+        ctx.issues.push(issue(
+            line,
+            Severity::Warning,
+            "runFlow",
+            "runFlow `commands:` isn't a list of commands; skipped",
+        ));
+        return None;
+    };
+    let name: String = m
+        .get("label")
+        .and_then(Value::as_str)
+        .unwrap_or("inline_flow")
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let id = unique_flow_id(&name, ctx.flows);
+    ctx.flows.insert(id.clone(), Vec::new());
+    let converted = convert_steps(commands, &vec![line; commands.len()], ctx);
+    if converted.is_empty() {
+        ctx.issues.push(issue(
+            line,
+            Severity::Warning,
+            "runFlow",
+            "the inline runFlow has no step that converts: the runFlow does nothing",
+        ));
+    }
+    ctx.flows.insert(id.clone(), converted);
+    Some(step("runFlow", Value::from(id)))
 }
 
 /// `runFlow: id` with Maestro's `env:` as `runFlow: { flow: id, env }`.
@@ -2346,13 +2367,16 @@ fn convert_run_flow_file(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Valu
                 ctx,
             );
             if m.contains_key("commands") {
-                ctx.issues.push(issue(
-                    line,
-                    Severity::Warning,
-                    "runFlow",
-                    "inline runFlow commands aren't supported; skipped",
-                ));
-                return None;
+                if m.contains_key("file") {
+                    ctx.issues.push(issue(
+                        line,
+                        Severity::Warning,
+                        "runFlow",
+                        "runFlow gives both `file:` and `commands:`; skipped",
+                    ));
+                    return None;
+                }
+                return inline_run_flow(m, line, ctx);
             }
             m.get("file").and_then(|v| v.as_str()).map(String::from)
         }
@@ -2448,7 +2472,6 @@ fn convert_run_flow_file(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Valu
         visiting: &mut *ctx.visiting,
         skipped: &mut *ctx.skipped,
         exec_allow: &mut *ctx.exec_allow,
-        unrolled: &mut *ctx.unrolled,
         app_id: ctx.app_id.clone(),
     };
     let converted = convert_flow(&header, &steps, &lines, &mut sub);
@@ -2885,28 +2908,49 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    fn repeat_of(
+        step: &atalanta_common::Step,
+    ) -> (Option<u32>, Option<atalanta_common::Condition>, usize) {
+        match &step.action {
+            atalanta_common::Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => (*times, while_.clone(), steps.len()),
+            other => panic!("expected a repeat, got {other:?}"),
+        }
+    }
+
     #[test]
-    fn a_counted_repeat_is_unrolled_and_a_while_is_not() {
-        let (_, suite) = migrate(
+    fn repeat_becomes_an_atalanta_repeat() {
+        let (result, suite) = migrate(
             "repeat",
             &[(
                 "f.yaml",
-                "appId: a\n---\n- repeat:\n    times: 3\n    commands:\n      - tapOn:\n          id: \"b\"\n- repeat:\n    while:\n      notVisible: \"x\"\n    commands:\n      - tapOn: \"y\"\n- tapOn: \"z\"\n",
+                "appId: a\n---\n- repeat:\n    times: 3\n    commands:\n      - tapOn:\n          id: \"b\"\n- repeat:\n    while:\n      notVisible: \"x\"\n    commands:\n      - tapOn: \"y\"\n      - tapOn: \"w\"\n- repeat:\n    times: \"2\"\n    while:\n      visible: \"More\"\n    commands:\n      - repeat:\n          times: 2\n          commands:\n            - tapOn: \"More\"\n- tapOn: \"z\"\n",
             )],
         );
-        let steps: Vec<String> = suite.tests[0]
-            .steps
-            .iter()
-            .map(|s| format!("{:?}", s.action))
-            .collect();
-        assert_eq!(steps.len(), 4, "{steps:?}");
-        assert!(
-            steps[..3].iter().all(|s| s.contains("Id(\"b\")")),
-            "{steps:?}"
+        assert!(result.success, "{:?}", result.issues);
+        assert_eq!(result.steps_skipped, 0);
+        let steps = &suite.tests[0].steps;
+        assert_eq!(steps.len(), 4);
+        assert_eq!(repeat_of(&steps[0]), (Some(3), None, 1));
+        let not_x = atalanta_common::Condition {
+            not_visible: Some(atalanta_common::Selector::Text("x".into())),
+            ..Default::default()
+        };
+        assert_eq!(repeat_of(&steps[1]), (None, Some(not_x), 2));
+        let (times, while_, n) = repeat_of(&steps[2]);
+        assert_eq!((times, n), (Some(2), 1));
+        assert_eq!(
+            while_.unwrap().visible,
+            Some(atalanta_common::Selector::Text("More".into()))
         );
-        assert!(steps[3].contains("\"z\""), "{steps:?}");
+        let atalanta_common::Action::Repeat { steps: inner, .. } = &steps[2].action else {
+            unreachable!()
+        };
+        assert_eq!(repeat_of(&inner[0]), (Some(2), None, 1));
     }
-
     #[test]
     fn kill_app_becomes_stop_app() {
         let (result, suite) = migrate(
@@ -2930,23 +2974,36 @@ mod tests {
     }
 
     #[test]
-    fn a_repeat_over_the_cap_and_a_while_are_skipped_with_a_reason() {
+    fn a_repeat_that_cannot_convert_is_skipped_with_a_reason() {
         let (result, suite) = migrate(
-            "repeatcap",
+            "repeatskip",
             &[(
                 "f.yaml",
-                &format!(
-                    "appId: a\n---\n- repeat:\n    times: {}\n    commands:\n      - tapOn: \"b\"\n- repeat:\n    while:\n      visible: \"More\"\n    commands:\n      - tapOn: \"More\"\n- tapOn: \"z\"\n",
-                    MAX_UNROLL + 1
-                ),
+                "appId: a\n---\n- repeat:\n    times: 1001\n    commands:\n      - tapOn: \"b\"\n- repeat:\n    times: ${N}\n    commands:\n      - tapOn: \"b\"\n- repeat:\n    while:\n      true: ${output.more}\n    commands:\n      - tapOn: \"More\"\n- repeat:\n    commands:\n      - tapOn: \"b\"\n- repeat:\n    times: 2\n- repeat:\n    times: 2\n    commands:\n      - runScript: a.js\n- tapOn: \"z\"\n",
             )],
         );
         assert_eq!(actions(&suite).len(), 1);
-        assert!(warned(&result, "is over"));
-        assert!(warned(&result, "depends on the screen at run time"));
-        assert_eq!(result.steps_skipped, 2);
+        assert!(
+            warned(&result, "times: 1001 isn't a count from 1 to 1000"),
+            "{:?}",
+            result.issues
+        );
+        assert!(warned(&result, "isn't a count"), "{:?}", result.issues);
+        assert!(warned(&result, "can't be checked"), "{:?}", result.issues);
+        assert!(
+            warned(&result, "neither times nor while"),
+            "{:?}",
+            result.issues
+        );
+        assert!(warned(&result, "it has no commands"), "{:?}", result.issues);
+        assert!(
+            warned(&result, "none of its commands convert"),
+            "{:?}",
+            result.issues
+        );
+        // The six repeats, and the runScript inside the last one.
+        assert_eq!(result.steps_skipped, 7);
     }
-
     #[test]
     fn scripts_are_skipped_pointing_at_the_http_step() {
         let (result, _) = migrate(
@@ -3056,54 +3113,106 @@ mod tests {
     }
 
     #[test]
-    fn a_when_visible_flow_is_gated_on_the_condition_and_optional() {
+    fn a_when_flow_becomes_a_run_flow_with_when() {
         let (result, suite) = migrate(
             "whenvis",
             &[
                 (
                     "f.yaml",
-                    "appId: a\n---\n- runFlow:\n    when:\n      visible: \"Allow\"\n    file: allow.yaml\n- tapOn: \"Go\"\n",
+                    "appId: a\n---\n- runFlow:\n    when:\n      visible: \"Allow\"\n    file: allow.yaml\n- runFlow:\n    when:\n      platform: iOS\n      notVisible: \"X\"\n    file: allow.yaml\n- tapOn: \"Go\"\n",
                 ),
                 ("allow.yaml", "appId: a\n---\n- tapOn: \"Allow\"\n"),
             ],
         );
         assert!(result.success, "{:?}", result.issues);
-        assert!(!warned(&result, "always runs"), "{:?}", result.issues);
-        assert!(suite.tests[0].steps[0].modifiers.optional);
-        let tests = atalanta_core::resolver::resolve_flows(&suite).unwrap();
-        let steps = &tests[0].steps;
-        // The first inlined step is the gate, inside one optional block.
-        let first = format!("{:?}", steps[0].action);
         assert!(
-            first.contains("AssertVisible") && first.contains("Allow"),
-            "{first}"
-        );
-        assert!(
-            !steps[0].modifiers.optional_flows.is_empty(),
+            !result
+                .issues
+                .iter()
+                .any(|i| i.severity == Severity::Warning),
             "{:?}",
-            steps[0]
+            result.issues
         );
-        assert!(format!("{:?}", steps[1].action).contains("Allow"));
-        assert!(steps.last().unwrap().modifiers.optional_flows.is_empty());
+        let steps = &suite.tests[0].steps;
+        assert!(!steps[0].modifiers.optional);
+        assert_eq!(
+            steps[0].modifiers.when,
+            Some(atalanta_common::Condition {
+                visible: Some(atalanta_common::Selector::Text("Allow".into())),
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            steps[1].modifiers.when,
+            Some(atalanta_common::Condition {
+                not_visible: Some(atalanta_common::Selector::Text("X".into())),
+                platform: Some(atalanta_common::Platform::Ios),
+                ..Default::default()
+            })
+        );
+        assert_eq!(suite.flows.len(), 1, "no gate flow any more");
     }
 
     #[test]
-    fn a_when_platform_flow_runs_as_an_optional_block_with_a_warning() {
+    fn inline_run_flow_commands_become_a_flow() {
         let (result, suite) = migrate(
-            "whenplat",
+            "inline",
+            &[(
+                "f.yaml",
+                "appId: a\n---\n- runFlow:\n    when:\n      visible: \"Dismiss\"\n    commands:\n      - tapOn: \"Dismiss\"\n- runFlow:\n    label: Close the promo!\n    commands:\n      - tapOn: \"Close\"\n- runFlow:\n    file: x.yaml\n    commands:\n      - tapOn: \"Close\"\n- tapOn: \"Go\"\n",
+            )],
+        );
+        let ids: Vec<&str> = suite.flows.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["close_the_promo_", "inline_flow"],
+            "{:?}",
+            result.issues
+        );
+        let steps = &suite.tests[0].steps;
+        assert_eq!(steps.len(), 3);
+        assert!(
+            matches!(&steps[0].action, atalanta_common::Action::RunFlow { flow_id, .. } if flow_id == "inline_flow")
+        );
+        assert!(steps[0].modifiers.when.is_some());
+        assert!(
+            matches!(&steps[1].action, atalanta_common::Action::RunFlow { flow_id, .. } if flow_id == "close_the_promo_")
+        );
+        assert!(
+            warned(&result, "both `file:` and `commands:`"),
+            "{:?}",
+            result.issues
+        );
+    }
+    #[test]
+    fn a_when_true_flow_runs_as_an_optional_block_with_a_warning() {
+        let (result, suite) = migrate(
+            "whentrue",
             &[
                 (
                     "f.yaml",
-                    "appId: a\n---\n- runFlow:\n    when:\n      platform: Android\n    file: a.yaml\n",
+                    "appId: a\n---\n- runFlow:\n    when:\n      true: ${FLAG}\n    file: a.yaml\n",
                 ),
-                ("a.yaml", "appId: a\n---\n- tapOn: \"Only on Android\"\n"),
+                ("a.yaml", "appId: a\n---\n- tapOn: \"Only with the flag\"\n"),
             ],
         );
         assert!(warned(&result, "can't be checked"), "{:?}", result.issues);
-        let tests = atalanta_core::resolver::resolve_flows(&suite).unwrap();
-        assert!(!tests[0].steps[0].modifiers.optional_flows.is_empty());
+        assert!(suite.tests[0].steps[0].modifiers.optional);
+        assert!(suite.tests[0].steps[0].modifiers.when.is_none());
     }
 
+    #[test]
+    fn the_conditional_web_fixture_converts_whole() {
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/maestro_compat"
+        );
+        let report = MaestroMigrator::new()
+            .convert_checked(&format!("{root}/conditional_web.yaml"), None)
+            .unwrap();
+        assert!(report.success, "{:?}", report.issues);
+        assert_eq!(report.steps_skipped, 0, "{:?}", report.issues);
+    }
     #[test]
     fn copy_text_from_says_how_to_get_the_value_instead() {
         let (result, _) = migrate(

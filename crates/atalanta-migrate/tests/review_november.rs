@@ -43,13 +43,14 @@ fn warned(r: &FileMigrationResult, needle: &str) -> bool {
 }
 
 #[test]
-fn nested_repeats_are_bounded() {
-    // 100 x 100 x 100 steps from nine lines: a million steps, 30 s, and a
-    // file `atalanta run` refuses (100 000 steps at most).
+fn nested_repeats_stay_loops() {
+    // 100 x 100 x 100 used to unroll to a million steps; as `repeat:` steps
+    // it is one step, and the run's budget bounds it.
     let flow = "appId: x\n---\n- repeat:\n    times: 100\n    commands:\n      - repeat:\n          times: 100\n          commands:\n            - repeat:\n                times: 100\n                commands:\n                  - tapOn: a\n";
-    let (r, _) = migrate("repeat3", &[("a.yaml", flow)]);
-    assert!(r.steps_migrated <= 100_000, "{} steps", r.steps_migrated);
-    assert!(warned(&r, "unrolled steps"), "{:?}", r.issues);
+    let (r, yaml) = migrate("repeat3", &[("a.yaml", flow)]);
+    assert!(r.success, "{:?}", r.issues);
+    assert_eq!(r.steps_migrated, 1);
+    assert_eq!(yaml.matches("repeat:").count(), 3, "{yaml}");
 }
 
 #[test]
