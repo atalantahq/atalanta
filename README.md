@@ -31,6 +31,8 @@ The latest release is [0.2.1](https://github.com/atalantahq/atalanta/releases/la
 - **Evidence on your machine.** A failed test keeps a video, the device and app logs, and one `trace.html`. No cloud account.
 - **A local console.** It mirrors every device and browser, shows the selector under the cursor, and runs suites and agent sessions.
 - **Agent tooling.** Agents drive devices through an MCP server or plain shell commands.
+- **Accessibility audit.** Set `config.accessibility.audit` and each test checks the screens it reads for missing names and small touch targets. See [docs/DSL.md](docs/DSL.md#accessibility-audit).
+- **No telemetry.** No usage data, analytics or update check. Outside traffic is the AI provider and `http` steps you configure, plus the WebDriverAgent download. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Fast CI.** Run in parallel across devices, shard by past durations, or run only the tests a change can affect.
 - **Your model.** Use any of 19 AI providers, local models included.
 
