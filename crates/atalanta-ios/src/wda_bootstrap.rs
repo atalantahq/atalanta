@@ -840,6 +840,9 @@ impl WdaBootstrap {
         // cleaned Products folder) was trusted forever (VEL-289): rebuild.
         let _ = tokio::fs::remove_dir_all(&derived).await;
         info!("Building {wda_ref} for Xcode {} (once)...", xcode.build);
+        eprintln!(
+            "Building the iOS runner ({wda_ref}), about a minute. This happens once per Xcode version."
+        );
         let mjpeg = if atalanta_runner() || !patch_mjpeg_bind(src) {
             MJPEG_ALL
         } else {
