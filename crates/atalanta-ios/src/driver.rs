@@ -2914,6 +2914,9 @@ impl PlatformDriver for IosDriver {
                 Some(std::time::SystemTime::now());
         }
         *conn.focused.lock().unwrap_or_else(|e| e.into_inner()) = Some(element.bounds);
+        if is_physical(device_id) && element.element_type != "SecureTextField" {
+            self.check_typed(device_id, element, &text).await?;
+        }
         Ok(())
     }
 
@@ -3781,6 +3784,61 @@ impl IosDriver {
         tokio::time::sleep_until((tapped + FOCUS_WAIT).into()).await;
         None
     }
+
+    /// Real iPhones under Xcode 27 can drop the end of typed text: read the
+    /// field back, type what is missing once, then fail.
+    async fn check_typed(&self, device_id: &str, element: &Element, text: &str) -> Result<()> {
+        let mut retyped = false;
+        loop {
+            let tree = self.read_tree(device_id).await?;
+            let Some(field) = typed_field(&tree, element.bounds) else {
+                debug!("typed field not in the tree; not read back");
+                return Ok(());
+            };
+            let value = field.text.clone().unwrap_or_default();
+            if value.ends_with(text) {
+                return Ok(());
+            }
+            if retyped {
+                return Err(AtalantaError::AssertionFailed {
+                    expected: format!("the field to end with {text:?}"),
+                    actual: format!(
+                        "{value:?} after typing the rest again: the device dropped typed \
+                         characters (the Xcode 27 text-entry regression on real devices)"
+                    ),
+                    selector: element
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| element.platform_id.clone()),
+                    screenshot: None,
+                });
+            }
+            let chars: Vec<char> = text.chars().collect();
+            let landed = (0..chars.len())
+                .rev()
+                .find(|&k| value.ends_with(&chars[..k].iter().collect::<String>()))
+                .unwrap_or(0);
+            let tail: String = chars[landed..].iter().collect();
+            debug!(
+                device_id,
+                tail, "typed text came out short; typing the rest"
+            );
+            self.input_raw(device_id, &tail).await?;
+            retyped = true;
+        }
+    }
+}
+
+/// The field typing went to: the focused text input, else the one at
+/// `bounds`.
+fn typed_field(tree: &Element, bounds: Rect) -> Option<&Element> {
+    fn find<'a>(e: &'a Element, hit: &dyn Fn(&Element) -> bool) -> Option<&'a Element> {
+        if is_text_input(&e.element_type) && hit(e) {
+            return Some(e);
+        }
+        e.children.iter().find_map(|c| find(c, hit))
+    }
+    find(tree, &|e| e.focused == Some(true)).or_else(|| find(tree, &|e| e.bounds == bounds))
 }
 
 /// Run `op` (typing), again every [`FOCUS_POLL`] while the runner answers
@@ -5154,6 +5212,101 @@ mod relaunch_and_typing_tests {
         assert!(d.input_text(SIM, &field, "hi").await.is_err());
         assert!(started.elapsed() >= FOCUS_WAIT);
         assert_eq!(f.count("POST", "/wda/keys"), 1);
+    }
+
+    /// A field that starts as "x" and keeps at most `keep[n]` characters of
+    /// the n-th keys request (`usize::MAX`: all of them).
+    async fn dropping_field(ty: &'static str, keep: &'static [usize]) -> FakeWda {
+        let value = std::sync::Mutex::new((String::from("x"), 0usize));
+        FakeWda::start(move |r| {
+            if r.path == "/status" {
+                return Resp::Json(200, r#"{"value":{"ready":true},"sessionId":"S1"}"#.into());
+            }
+            if r.path.contains("alert") {
+                return w3c(404, "no such alert", "none");
+            }
+            let mut v = value.lock().unwrap();
+            if r.path.ends_with("/wda/keys") {
+                let body: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+                let typed: String = body["value"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|k| k.as_str().unwrap())
+                    .collect();
+                let n = keep.get(v.1).copied().unwrap_or(usize::MAX);
+                v.0.extend(typed.chars().take(n));
+                v.1 += 1;
+            }
+            if r.path.ends_with("/source") {
+                return source(&app(&format!(
+                    r#"<XCUIElementType{ty} type="XCUIElementType{ty}" label="Email" value="{}" x="20" y="100" width="362" height="44" enabled="true"/>"#,
+                    v.0
+                )));
+            }
+            ok("null")
+        })
+        .await
+    }
+
+    async fn type_on(device: &str, f: &FakeWda) -> Result<()> {
+        let d = IosDriver::with_wda_url(&f.url);
+        let field = d
+            .find_element(device, &Selector::Text("Email".into()))
+            .await
+            .unwrap();
+        d.input_text(device, &field, "hello").await
+    }
+
+    fn typed(f: &FakeWda) -> Vec<String> {
+        f.log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.path.ends_with("/wda/keys"))
+            .map(|r| {
+                let v: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+                v["value"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|k| k.as_str().unwrap())
+                    .collect()
+            })
+            .collect()
+    }
+
+    const DEVICE: &str = "00008130-001451402EC1004A";
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_device_types_the_dropped_tail_once() {
+        let f = dropping_field("TextField", &[usize::MAX]).await;
+        type_on(DEVICE, &f).await.unwrap();
+        assert_eq!(typed(&f), ["hello"], "all landed: typed once");
+
+        let f = dropping_field("TextField", &[3]).await;
+        type_on(DEVICE, &f).await.unwrap();
+        assert_eq!(typed(&f), ["hello", "lo"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_device_that_drops_the_tail_twice_fails_naming_xcode_27() {
+        let f = dropping_field("TextField", &[3, 0]).await;
+        let e = type_on(DEVICE, &f).await.unwrap_err();
+        assert!(matches!(e, AtalantaError::AssertionFailed { .. }), "{e:?}");
+        assert!(e.to_string().contains("Xcode 27"), "{e}");
+        assert_eq!(typed(&f), ["hello", "lo"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn simulators_and_secure_fields_are_not_read_back() {
+        let f = dropping_field("TextField", &[3]).await;
+        type_on(SIM, &f).await.unwrap();
+        assert_eq!(typed(&f), ["hello"]);
+
+        let f = dropping_field("SecureTextField", &[3]).await;
+        type_on(DEVICE, &f).await.unwrap();
+        assert_eq!(typed(&f), ["hello"]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
