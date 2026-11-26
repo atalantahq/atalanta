@@ -64,6 +64,7 @@ A step is one action or assertion. It may carry modifiers that change how it wai
   settle: none           # act and move on; or { reactionMs, quietMs, capMs }
   optional: true         # a failure is a warning; the test goes on
   force: true            # skip actionability checks (tap, doubleTap, longPress, inputText, clearText, do, act)
+  when: { visible: { text: "Pay" } }   # run the step only if this holds; see Conditions and loops
 ```
 
 You rarely need `wait:`. Assertions and lookups wait up to the step timeout, and actions settle on their own (see [ARCHITECTURE.md#sync](ARCHITECTURE.md#sync)).
@@ -182,6 +183,51 @@ Parameters are filled in when the suite loads, so each of the flow's steps is st
 - A name an `http` step captures is left for the run, unless the call passes it.
 - A parameter with a secret-like name (`PASSWORD`, `TOKEN`, …) is masked in reports like any secret.
 - MCP's `run_flow` takes the same parameters as `env`.
+
+## Conditions and loops
+
+`when:` on any step runs it only if its condition holds; otherwise the step is skipped, which is no failure. A condition has any of `visible` and `notVisible` (selectors) and `platform` (`android`, `ios` or `web`), and all of them must hold:
+
+```yaml
+appId: com.example.app
+tests:
+  - name: checkout
+    steps:
+      - tap: { text: "Not now" }
+        when: { visible: { text: "Rate this app" } }
+      - runFlow: accept_cookies
+        when: { platform: web }
+      - tap: { text: "Pay" }
+flows:
+  - id: accept_cookies
+    steps:
+      - tap: { text: "Accept" }
+```
+
+A selector in a condition is looked for up to 1 second, not the step timeout, so a step that is skipped costs at most a second for each selector. `notVisible` is exactly the opposite of `visible`. On `runFlow`, the condition is checked once, before the flow's first step, and decides for all of them.
+
+`repeat:` runs its `steps` again:
+
+```yaml
+appId: com.example.app
+tests:
+  - name: load the whole feed
+    steps:
+      - repeat:
+          while: { visible: { text: "Load more" } }
+          steps:
+            - tap: { text: "Load more" }
+      - repeat:
+          times: 3
+          steps:
+            - swipe: { direction: up }
+```
+
+- `times: N` (1 to 1000) runs the steps N times.
+- `while:` takes the same condition as `when:`, checked before each round; the loop ends when it no longer holds. If it still holds after 100 rounds, the step fails. Give `times` as well to stop there without failing.
+- With both, the loop ends at whichever comes first, as Maestro's `repeat` does.
+- The repeat step's `timeoutMs` is the whole loop's budget (default 5 minutes). When it runs out, the step fails and says after how many rounds.
+- A failing step inside fails the repeat, naming the round and the step; `optional: true` on it makes that a warning. The steps inside appear in reports as part of the one repeat step.
 
 ## Natural-language steps
 
