@@ -14,6 +14,7 @@ device was available. The suites pass `atalanta validate` and the scripts pass
 | `compose-testtag.sh` | Cost per full tree dump of reading Compose testTags (`android.composeTestTag` 1 vs 0), first dump and cached | `suites/compose-testtag.yaml` |
 | `strict-actionability.sh` | Cost per tap of `selectors.strict` and of the actionability wait (`actionableWaitMs`) | `suites/strict-actionability.yaml` |
 | `native-settle.sh` | Settle time per action: `sync.mode` native (the in-app probe) vs polling vs none | `suites/native-settle.yaml` |
+| `ios-smoke.sh` | Per-step duration and settle time of the iOS Settings smoke on a simulator, WebDriverAgent against AtalantaRunner, warm | `tests/smoke/ios-settings.yaml` |
 | `demo-mode.sh` | Verifies `screenshots.freezeStatusBar`: two exact status-bar compares a minute apart, frozen and an unfrozen control, plus the device's demo-mode state during and after | `suites/demo-mode.yaml` |
 
 ## Environment
