@@ -61,6 +61,7 @@ Each feature has one of four states:
 | Apps that target Android 16 (SDK 36): `pressKey: back`, edge-to-edge | Verified (API 36 emulator, `tests/apps/android-testbed` built with `TARGET_SDK=36`). A tap on a target under the app's own action bar is refused with the cause | A real device; Android 17 |
 | Tablet layouts | Two-pane test app verified (API 34 at tablet size, API 36 tablet image). One Settings smoke suite (`tests/smoke/android-settings.yaml`, `when:` on the two-pane view) passes on an API 34 phone, API 34 at tablet size and the API 36 tablet image | A real tablet on Android 16 |
 | Advanced Protection Mode on | Verified (API 36 emulator: installs, the tree server and the suites behave the same) | A real device; Android 17 |
+| Content inside an Android WebView (find by text and HTML id, tap, `inputText`, assertions, links, back) | Verified (API 34 emulator, WebView 113, `tests/apps/android-testbed/webview.yaml`); the tree server waits once for a WebView's page on the first read | Other API levels; an app that targets SDK 36 |
 | In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
 
 ### iOS
