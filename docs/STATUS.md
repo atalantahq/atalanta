@@ -40,8 +40,8 @@ Each feature has one of four states:
 | `exec` step, `drag`, login with keychain and TOTP secrets | Verified (headless Chrome) | Android and iOS |
 | Maestro converter | Host tests | Device-only commands (permissions, media, keychain, airplane mode) |
 | `when:` on steps and `runFlow`; `repeat:` with `times`, `while`, a 100-round cap and a time budget | Verified (headless Chrome, `data:` pages) | Android and iOS |
-| `atalanta run` on a Maestro flow file (`--format`, auto-detected), conditional `runFlow` and `repeat` converted | Verified (headless Chrome, `tests/fixtures/maestro_compat/conditional_web.yaml`) | Android and iOS |
-| Steps inside `repeat:` reported one row each with their source line; the platform check looks inside `repeat:`; a Maestro workspace's `config.yaml` is skipped in a folder run | Verified (headless Chrome) | Android and iOS; the HTML report opens the repeat's panel for each inner row |
+| `atalanta run` and `validate` on a Maestro flow file (`--format`, auto-detected), conditional `runFlow` and `repeat` converted | Verified (headless Chrome, `tests/fixtures/maestro_compat/conditional_web.yaml`) | Android and iOS |
+| Steps inside `repeat:` reported one row each with their source line (JSON, JUnit, trace, HTML report, `failures.md`); the platform check looks inside `repeat:`; a Maestro workspace's `config.yaml` is skipped in a folder run | Verified (headless Chrome) | Android and iOS |
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
 | `validate`, `doctor`, `init` | Verified | — |
@@ -61,7 +61,7 @@ Each feature has one of four states:
 | Apps that target Android 16 (SDK 36): `pressKey: back`, edge-to-edge | Verified (API 36 emulator, `tests/apps/android-testbed` built with `TARGET_SDK=36`). A tap on a target under the app's own action bar is refused with the cause | A real device; Android 17 |
 | Tablet layouts | Two-pane test app verified (API 34 at tablet size, API 36 tablet image). One Settings smoke suite (`tests/smoke/android-settings.yaml`, `when:` on the two-pane view) passes on an API 34 phone, API 34 at tablet size and the API 36 tablet image | A real tablet on Android 16 |
 | Advanced Protection Mode on | Verified (API 36 emulator: installs, the tree server and the suites behave the same) | A real device; Android 17 |
-| Content inside an Android WebView (find by text and HTML id, tap, `inputText`, assertions, links, back) | Verified (API 34 emulator, WebView 113, `tests/apps/android-testbed/webview.yaml`); the tree server waits once for a WebView's page on the first read | Other API levels; an app that targets SDK 36 |
+| Content inside an Android WebView (find by text and HTML id, tap, `inputText`, assertions, links, back) | Verified (API 34 emulator, WebView 113, `tests/apps/android-testbed/webview.yaml`); the tree server waits once for a WebView's page on the first read | A real device. Back inside a WebView on target SDK 36 checked on the API 36 tablet emulator |
 | In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
 
 ### iOS
