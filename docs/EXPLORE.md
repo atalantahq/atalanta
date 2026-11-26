@@ -249,6 +249,8 @@ About 60 output tokens come back. A 10-turn exploration is therefore roughly 20 
 
 `inputTokens` in the report and the `finished` event counts every prompt token; `cacheReadTokens` and `cacheWriteTokens` say how many of them were read from and written to the provider's prompt cache (Anthropic; OpenAI-compatible endpoints report reads only). The estimate bills cache reads at a tenth of the input price and cache writes at 1.25 times it (Anthropic's ratios) unless `--price` names the cache rates.
 
+What the written test cost is in the summary line (`… model calls, IN/OUT tokens, est. $X for this test`) and in `--json` as `spend` (`modelCalls`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `costUsd`). After a repair that explored again, it adds the first session to the repair's (`report` alone is the repair's session, `firstReport` the first one's). The MCP task summary and the console report the same totals.
+
 On an OpenAI-compatible endpoint each request also asks for `max_completion_tokens` 2048, `reasoning_effort: "low"`, `temperature: 0` with a fixed `seed`, and `detail: "low"` on a goal turn's screenshot. An endpoint that rejects one of these by name stops getting it for the rest of the run (`max_completion_tokens` falls back to `max_tokens`), with a warning. A key sent over plain `http://` to a host that isn't this machine is warned about. The budgets are checked before each turn, so a run can end one turn and one final check past `--max-tokens` or `--max-cost`.
 
 ## Limits

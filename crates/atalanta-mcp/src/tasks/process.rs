@@ -576,10 +576,10 @@ pub fn explore_summary(r: &serde_json::Value) -> Summary {
         "files": files,
         "turns": rep["turns"],
         "actions": rep["steps"].as_array().map_or(0, Vec::len),
-        "model_calls": rep["modelCalls"],
-        "input_tokens": rep["inputTokens"],
-        "output_tokens": rep["outputTokens"],
-        "cost_usd": rep["costUsd"],
+        "model_calls": r["spend"]["modelCalls"],
+        "input_tokens": r["spend"]["inputTokens"],
+        "output_tokens": r["spend"]["outputTokens"],
+        "cost_usd": r["spend"]["costUsd"],
         "elapsed_ms": rep["elapsedMs"],
         "replay": r["replay"].as_object().map(|_| json!({
             "runs": runs.len(),
@@ -1171,7 +1171,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 E="$ATALANTA_EVENTS_FILE"
-stopped() { printf '%s' '{"report":{"outcome":"stopped","reason":"stopped","turns":1,"steps":[],"modelCalls":1,"inputTokens":10,"outputTokens":2},"yaml":null,"replay":null,"repair":null,"files":[]}'; exit 1; }
+stopped() { printf '%s' '{"report":{"outcome":"stopped","reason":"stopped","turns":1,"steps":[],"modelCalls":1,"inputTokens":10,"outputTokens":2},"spend":{"modelCalls":1,"inputTokens":10,"outputTokens":2},"yaml":null,"replay":null,"repair":null,"files":[]}'; exit 1; }
 trap stopped INT
 echo '{"event":"observed","turn":1,"title":"Settings","elements":20}' >> "$E"
 echo '{"event":"planned","turn":1,"op":"tap","element":4,"target":"Network & internet"}' >> "$E"
@@ -1184,7 +1184,7 @@ echo '{"event":"finished","outcome":"success"}' >> "$E"
 echo '{"event":"testStarted","test":"replay","steps":3}' >> "$E"
 echo '{"event":"replayRun","run":1,"passed":true,"ms":1200}' >> "$E"
 printf 'appId: com.android.settings\n' > "$out"
-printf '{"report":{"outcome":"success","reason":"the page is open","turns":2,"steps":[{},{}],"modelCalls":0,"inputTokens":0,"outputTokens":0,"elapsedMs":1400},"yaml":"appId: x","replay":{"runs":[{"passed":true,"ms":1200,"steps":[]}],"modelCalls":0},"repair":null,"files":["%s"]}' "$out"
+printf '{"report":{"outcome":"success","reason":"the page is open","turns":2,"steps":[{},{}],"modelCalls":0,"inputTokens":0,"outputTokens":0,"elapsedMs":1400},"spend":{"modelCalls":0,"inputTokens":0,"outputTokens":0},"yaml":"appId: x","replay":{"runs":[{"passed":true,"ms":1200,"steps":[]}],"modelCalls":0},"repair":null,"files":["%s"]}' "$out"
 "#,
         )
     }

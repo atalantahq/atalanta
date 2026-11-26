@@ -57,7 +57,7 @@ pub mod yaml;
 
 pub use events::{EventSink, ExploreEvent, InstructionSource};
 pub use expect::{ExpectCheck, ExpectOutcome, ExpectationCounts, PostAssertion};
-pub use job::{ExploreJob, JobResult};
+pub use job::{ExploreJob, JobResult, Spend};
 pub use notes::{NoEffect, TurnNote};
 pub use replay::{replay_once, ReplayReport, ReplayRun};
 pub use session::{

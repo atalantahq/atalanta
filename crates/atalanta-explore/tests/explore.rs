@@ -1992,6 +1992,11 @@ async fn a_repair_spends_what_is_left_of_the_token_and_cost_budgets() {
         );
         // Two turns in the first session, one in the repair's.
         assert_eq!(planner.usage().input_tokens, 300, "{tokens:?} {cost:?}");
+        // The spend counts both sessions, not just the repair's.
+        let spend = result.spend();
+        assert_eq!(spend.input_tokens, 300);
+        assert!(result.report.input_tokens < 300);
+        assert!((spend.cost_usd.unwrap() - 3.0 - spend.output_tokens as f64 / 100.0).abs() < 1e-9);
     }
 }
 

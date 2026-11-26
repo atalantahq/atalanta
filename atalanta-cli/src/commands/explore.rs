@@ -749,6 +749,7 @@ pub async fn execute(args: ExploreArgs) -> anyhow::Result<i32> {
     if args.json {
         let mut v = serde_json::to_value(&result)?;
         v["files"] = serde_json::json!(written);
+        v["spend"] = serde_json::to_value(result.spend())?;
         let mut stdout = std::io::stdout();
         writeln!(stdout, "{}", serde_json::to_string_pretty(&v)?)?;
     } else {
@@ -787,18 +788,24 @@ fn print_summary(r: &JobResult, written: &[String]) {
         rep.outcome.to_string().red().bold()
     };
     println!("\n{} {outcome}: {}", "=>".cyan().bold(), rep.reason);
-    let cost = rep
+    let spend = r.spend();
+    let cost = spend
         .cost_usd
         .map(|c| format!(", est. ${c:.4}"))
         .unwrap_or_else(|| ", cost not estimated (pass --price IN,OUT)".into());
+    let whose = match (&r.yaml, &r.first_report) {
+        (Some(_), Some(_)) => " for this test, repair included",
+        (Some(_), None) => " for this test",
+        (None, _) => "",
+    };
     println!(
-        "   {} turns, {} actions, {} model calls, {}/{} tokens{cost}, {:.1} s",
+        "   {} turns, {} actions, {:.1} s; {} model calls, {}/{} tokens{cost}{whose}",
         rep.turns,
         rep.steps.len(),
-        rep.model_calls,
-        rep.input_tokens,
-        rep.output_tokens,
-        rep.elapsed_ms as f64 / 1000.0
+        rep.elapsed_ms as f64 / 1000.0,
+        spend.model_calls,
+        spend.input_tokens,
+        spend.output_tokens,
     );
     println!("   {}", rep.expectations);
     for f in written {

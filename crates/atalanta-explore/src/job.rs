@@ -47,7 +47,54 @@ pub struct JobResult {
     pub gates: Option<crate::gates::GateReport>,
 }
 
+/// What the model calls behind a result cost: the session the test was
+/// written from and, after a repair, the first one too.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spend {
+    pub model_calls: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+    pub cost_usd: Option<f64>,
+}
+
+impl Spend {
+    fn of(r: &ExploreReport) -> Self {
+        Self {
+            model_calls: r.model_calls,
+            input_tokens: r.input_tokens,
+            output_tokens: r.output_tokens,
+            cache_read_tokens: r.cache_read_tokens,
+            cache_write_tokens: r.cache_write_tokens,
+            cost_usd: r.cost_usd,
+        }
+    }
+
+    fn plus(self, o: Self) -> Self {
+        Self {
+            model_calls: self.model_calls + o.model_calls,
+            input_tokens: self.input_tokens + o.input_tokens,
+            output_tokens: self.output_tokens + o.output_tokens,
+            cache_read_tokens: self.cache_read_tokens + o.cache_read_tokens,
+            cache_write_tokens: self.cache_write_tokens + o.cache_write_tokens,
+            cost_usd: self.cost_usd.map(|c| c + o.cost_usd.unwrap_or(0.0)),
+        }
+    }
+}
+
 impl JobResult {
+    /// Both sessions' model use: what the written test cost to make.
+    pub fn spend(&self) -> Spend {
+        let first = self
+            .first_report
+            .as_ref()
+            .map(Spend::of)
+            .unwrap_or_default();
+        Spend::of(&self.report).plus(first)
+    }
+
     /// The run reached the goal and (when asked) every replay passed.
     pub fn ok(&self) -> bool {
         self.report.outcome.is_success()
