@@ -117,7 +117,7 @@ async fn checks_for(ctx: &Ctx) -> AreaResult {
                 "ios.xcode",
                 A,
                 ctx.missing(Platform::Ios),
-                "only the Command Line Tools are selected, not Xcode",
+                "only the Command Line Tools are selected; iOS needs the full Xcode app",
             )
             .with_detail(dev.display().to_string())
             .with_fix(Fix::run(
@@ -490,9 +490,9 @@ fn signing(ctx: &Ctx, real: usize) -> Check {
             "a real iPhone is connected but ATALANTA_IOS_TEAM_ID is not set",
         )
         .with_fix(Fix::guidance(
-            "set ATALANTA_IOS_TEAM_ID (Xcode → Settings → Accounts → Team ID) so the runner can be \
-             signed; without an Apple ID in Xcode also set ATALANTA_ASC_KEY_PATH / _KEY_ID / _ISSUER_ID \
-             (`atalanta signing check`)",
+            "set ATALANTA_IOS_TEAM_ID so the runner can be signed. The Team ID is in Xcode → Settings → \
+             Accounts (select your team) or at developer.apple.com/account under Membership details. Without an Apple ID in Xcode \
+             also set ATALANTA_ASC_KEY_PATH / _KEY_ID / _ISSUER_ID (`atalanta signing check`)",
         )),
     }
 }
@@ -655,6 +655,7 @@ esac",
         let (checks, _) = checks(&ctx(&t)).await;
         assert_eq!(checks[0].status, Status::Fail);
         assert!(checks[0].summary.contains("Command Line Tools"));
+        assert!(checks[0].summary.contains("full Xcode"));
     }
 
     #[tokio::test]
@@ -685,7 +686,12 @@ esac",
             dc.summary, "1 real device paired, 1 connected and ready",
             "{dc:?}"
         );
-        assert_eq!(get("ios.signing").status, Status::Warn);
+        let signing = get("ios.signing");
+        assert_eq!(signing.status, Status::Warn);
+        let crate::FixKind::Guidance(how) = signing.fix.unwrap().kind else {
+            panic!("guidance expected")
+        };
+        assert!(how.contains("developer.apple.com/account"), "{how}");
     }
 
     #[tokio::test]
