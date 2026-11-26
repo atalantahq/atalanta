@@ -58,14 +58,14 @@ Each feature has one of four states:
 | WebDriverAgent driver | Verified; Hardware (iPhone 12) | — |
 | AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included); built, signed and launched on an iPhone 12 over Wi-Fi | A full suite on a real iPhone (blocked on Enable UI Automation) |
 | Real iPhones over USB | Hardware (iPhone 12) | — |
-| Real iPhones over Wi-Fi | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
+| Real iPhones over Wi-Fi (`ios.allowWifiRunner`) | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
 | Crash detection on real iPhones | Host tests | Any phone |
 | Tap checks (`ios.verifyTap`) | Verified | A real iPhone |
 | Content under sheets, popovers and alerts | Hardware (iPhone 12, SwiftUI page sheet) | Popovers and in-app alerts |
-| Picker wheels (`inputText` on a wheel) | Verified (iOS 26 simulator, `tests/apps/ios-testbed`) | A real iPhone |
-| `pressKey: back` | Verified on a simulator (`tests/apps/ios-testbed` list test) | A real iPhone |
+| iOS picker wheels (`inputText` on a wheel) | Verified (iOS 26 simulator, `tests/apps/ios-testbed`) | A real iPhone |
+| `pressKey: back on iOS` | Verified on a simulator (`tests/apps/ios-testbed` list test) | A real iPhone |
 | Permission prompts in other languages | Verified (de-DE iOS 26 simulator: location); labels for every language from the runtime's own strings (`scripts/ios-dialog-labels.py`) | A real iPhone |
-| In-app sync probe | Verified (iOS 26 simulator, linked into `tests/apps/ios-testbed`; fixed a stall on iOS 26 glass controls) | A real iPhone |
+| In-app sync probe (`sync.mode: native`) | Verified (iOS 26 simulator, linked into `tests/apps/ios-testbed`; fixed a stall on iOS 26 glass controls) | A real iPhone |
 | WebDriverAgent screen stream bound to loopback | Verified: listens on 127.0.0.1 only (iOS 26 simulator) | — |
 
 ### Web
@@ -104,8 +104,8 @@ Each feature has one of four states:
 
 | Feature | State | Not yet verified |
 |---|---|---|
-| React Native | Verified without the probe (`tests/apps/rn-testbed`, Expo, iOS 26 simulator: typing, a 50-row list, a modal); the probe's React Native hooks are host tests | A device; the probe in a React Native app |
-| Flutter bridge | Host tests | A real Flutter app |
+| React Native (`framework: react_native`) | Verified without the probe (`tests/apps/rn-testbed`, Expo, iOS 26 simulator: typing, a 50-row list, a modal); the probe's React Native hooks are host tests | A device; the probe in a React Native app |
+| Flutter bridge (`framework: flutter`) | Host tests | A real Flutter app |
 | A Flutter app through the native driver (Semantics tree, no bridge) | Verified (iOS 26 simulator, `tests/apps/flutter-testbed`: typing, a 50-row list, a dialog) | Android; a real device |
 
 ### CI and distribution
