@@ -325,31 +325,35 @@ The workflows in Atalanta's own repository (`.github/workflows/`). You don't nee
 | `install-smoke.yml` | after a release | installs each published route and runs an API-only suite |
 | `docs.yml` | docs pull requests, releases | builds and deploys the docs site |
 | `device-smoke.yml`, `flutter-bridge.yml`, `probes.yml` | nightly / labels / manual | see below |
-| `dogfood.yml` | pull requests, `main`, nightly | API tests over real TLS on Linux, and this repository's own Action (see Dogfooding) |
+| `api-tls.yml` | pull requests, `main`, nightly | API tests over real TLS on Linux: Caddy with a mkcert certificate, mitmproxy, httpbin.org (see Dogfooding) |
+| `dogfood-action.yml` | pull requests, nightly | this repository's own Action: a sharded headless-Chrome suite, then the Action's check mode over the shards' results |
 | `providers.yml` | weekly, manual | one `nl-eval` pass per AI provider (OpenAI, Azure, Bedrock, Vertex) against its real API; a provider without secrets is skipped |
 
 ## Dogfooding
 
-Atalanta dogfoods itself: the `dogfood.yml` workflow runs `atalanta` against
-real HTTPS endpoints using only `http` steps (no device, no `appId`).
+Atalanta dogfoods itself with two workflows that use no device and no `appId`.
 
-- **tls-api-linux** builds Atalanta from source on ubuntu-latest and runs
-  `scripts/tls-api-smoke.sh` against a local Python HTTPS server with a real
-  CA + leaf cert for 127.0.0.1. One run passes with `SSL_CERT_FILE` set (the
-  CA trusts the leaf); the same suite without `SSL_CERT_FILE` must fail,
-  because the self-signed leaf is not in Mozilla's roots. That run tests the
-  `http` step's TLS path end to end. Then the same suite goes through
-  mitmproxy (`HTTPS_PROXY`): it passes trusting mitmproxy's CA, the proxy
-  logs the requests, and it fails trusting only the server's CA.
-- **action-web** runs the Atalanta action itself (`uses: ./`) on ubuntu-latest
-  in headless Chrome against public HTTPS (`tests/api/public-https.yaml`),
-  exercising the action's install-from-release path.
+`api-tls.yml` runs `examples/api-tls` over HTTPS on ubuntu-latest, using only `http` steps:
 
-Both jobs run on every pull request, push to `main`, nightly and
-`workflow_dispatch`. Both are `contents: read` and use pinned action SHAs.
+- A local TLS server (go-httpbin behind Caddy, with a mkcert certificate): it
+  passes when `SSL_CERT_FILE` holds the CA, as private-CA users set it, and
+  fails without it.
+- `scripts/tls-api-smoke.sh` against a local Python HTTPS server with a real
+  CA and leaf certificate, then the same suite through mitmproxy
+  (`HTTPS_PROXY`): it passes trusting mitmproxy's CA, the proxy logs the
+  requests, and it fails trusting only the server's CA.
+- The same suite against httpbin.org, with three tries.
 
-Unverified: these workflows have been checked for YAML syntax only. They have not
-been run on GitHub's runners.
+`dogfood-action.yml` runs the Atalanta action itself (`uses: ./`, the
+checked-out `action.yml`) on a sharded headless-Chrome suite
+(`tests/dogfood/web.yaml`), then runs the action's check mode over the
+shards' results.
+
+Both are `contents: read` and use pinned action SHAs. `api-tls.yml` also runs on
+pushes to `main`; both run nightly and on `workflow_dispatch`.
+
+Unverified: these workflows have been checked with actionlint and zizmor only.
+They have not been run on GitHub's runners.
 
 ## Opt-in workflows
 
