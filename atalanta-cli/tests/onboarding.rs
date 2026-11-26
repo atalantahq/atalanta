@@ -219,3 +219,61 @@ fn init_refuses_to_overwrite_and_needs_a_device_or_url() {
     );
     assert!(!Path::new(&s.proj().join(".gitignore")).exists());
 }
+
+#[test]
+fn init_with_no_device_offers_the_web_example() {
+    let s = Sandbox::new("init_web");
+    s.tool(
+        "adb",
+        "case \"$1\" in devices) printf 'List of devices attached\\n';; esac",
+    );
+
+    // Auto-detect, no device, non-interactive: exit 3 with the web example.
+    let out = s.run(&["init", "--platform", "android", "--yes"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    let t = text(&out);
+    assert!(t.contains("no running android device"), "{t}");
+    assert!(
+        t.contains("atalanta init -p web --url https://example.com --run"),
+        "{t}"
+    );
+
+    // Web without --url: exit 2 with the web example.
+    let out = s.run(&["init", "--platform", "web", "--yes"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("atalanta init -p web --url https://example.com --run"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn init_no_app_in_front_offers_the_web_example() {
+    let s = Sandbox::new("init_app");
+    // One device, no foreground app.
+    s.tool(
+        "adb",
+        r#"case "$1" in
+  devices) printf 'List of devices attached\nemulator-5554\tdevice\n';;
+  *shell\ pm\ list\ packages*) printf 'package:com.example.app\n';;
+  *dumpsys*) printf 'mResumedActivity: ActivityRecord{... u0 android/com.android.internal.app.NativeActivity}\n';;
+esac"#,
+    );
+
+    let out = s.run(&[
+        "init",
+        "--platform",
+        "android",
+        "--device",
+        "emulator-5554",
+        "--yes",
+    ]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let t = text(&out);
+    assert!(t.contains("no app is in front"), "{t}");
+    assert!(
+        t.contains("atalanta init -p web --url https://example.com --run"),
+        "{t}"
+    );
+}

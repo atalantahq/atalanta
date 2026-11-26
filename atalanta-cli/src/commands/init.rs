@@ -31,6 +31,9 @@ use serde_yaml::{Mapping, Value};
 
 use super::create_driver;
 
+const WEB_EXAMPLE_CMD: &str = "atalanta init -p web --url https://example.com --run";
+const WEB_EXAMPLE_URL: &str = "https://example.com";
+
 #[derive(Args)]
 pub struct InitArgs {
     /// ios, android or web [default: the platform with a running device;
@@ -82,7 +85,7 @@ pub struct InitArgs {
 pub async fn execute(args: InitArgs) -> anyhow::Result<i32> {
     let started = Instant::now();
     let interactive = !args.yes && std::io::stdin().is_terminal();
-    let mut prompt = Prompt { interactive };
+    let mut prompt = Prompt::new(interactive);
 
     // 1. Platform and device.
     let explicit = args
@@ -97,12 +100,12 @@ pub async fn execute(args: InitArgs) -> anyhow::Result<i32> {
             )),
         })
         .transpose()?;
-    let web_url = args.url.clone().or_else(|| {
+    let mut web_url = args.url.clone().or_else(|| {
         args.app_id
             .clone()
             .filter(|a| a.contains("://") || a.starts_with("data:"))
     });
-    let platform = match (explicit, &args.device, &web_url) {
+    let mut platform = match (explicit, &args.device, &web_url) {
         (Some(p), _, _) => p,
         (None, Some(d), _) => Platform::of_device_id(d),
         (None, None, Some(_)) => Platform::Web,
@@ -118,18 +121,14 @@ pub async fn execute(args: InitArgs) -> anyhow::Result<i32> {
             match platforms.len() {
                 0 if interactive => {
                     println!("  no emulator or simulator is running");
-                    if prompt.confirm("Set up a web project instead?", false)? {
-                        Platform::Web
-                    } else {
-                        return Err(super::no_device(
-                            "no running device: boot one (`atalanta devices up --android 1` or `--ios 1`) and run `atalanta init` again",
-                            vec![],
-                        ));
-                    }
+                    pick_web_or_quit(&mut prompt, &mut web_url,
+                        "no running device: boot one (`atalanta devices up --android 1` or `--ios 1`) and run `atalanta init` again")?
                 }
                 0 => {
                     return Err(super::no_device(
-                        "no running device: boot one (`atalanta devices up --android 1` or `--ios 1`), or pass --platform web --url <URL>",
+                        &format!(
+                            "no running device: boot one (`atalanta devices up --android 1` or `--ios 1`), or pass --platform web --url <URL>. Or try the web example: {WEB_EXAMPLE_CMD}"
+                        ),
                         vec![],
                     ))
                 }
@@ -142,11 +141,32 @@ pub async fn execute(args: InitArgs) -> anyhow::Result<i32> {
         }
     };
 
+    // A native platform with no booted device of that kind: offer the web
+    // menu interactively, otherwise fail with the web example appended.
+    if platform != Platform::Web && args.device.is_none() {
+        let found = running_devices(&[platform]).await;
+        if found.is_empty() {
+            if interactive {
+                println!("  no running {platform} device");
+                platform = pick_web_or_quit(&mut prompt, &mut web_url,
+                    &format!("no running {platform} device: boot one (`atalanta devices up --{platform} 1`)")
+                )?;
+            } else {
+                return Err(super::no_device(
+                    &format!("no running {platform} device: boot one (`atalanta devices up --{platform} 1`). Or try the web example: {WEB_EXAMPLE_CMD}"),
+                    vec![],
+                ));
+            }
+        }
+    }
+
     let (device, url) = if platform == Platform::Web {
         let url = match web_url {
             Some(u) => u,
             None if interactive => prompt.ask("URL to test", "https://")?,
-            None => usage_bail!("web: pass --url <URL> (the page the test starts at)"),
+            None => usage_bail!(
+                "web: pass --url <URL> (the page the test starts at). Or try the web example: {WEB_EXAMPLE_CMD}"
+            ),
         };
         if url.trim().is_empty() || url.trim() == "https://" {
             usage_bail!("web: a URL is needed");
@@ -450,7 +470,7 @@ async fn pick_app(platform: Platform, device: &str, prompt: &mut Prompt) -> anyh
                 Ok(f)
             }
             None => usage_bail!(
-                "pass --app-id <id>: no app is in front on {device} to default to{}",
+                "pass --app-id <id>: no app is in front on {device} to default to{}. Or try the web example: {WEB_EXAMPLE_CMD}",
                 if apps.is_empty() {
                     String::new()
                 } else {
@@ -1308,12 +1328,29 @@ fn shown(p: &Path, cwd: &Path) -> String {
 
 struct Prompt {
     interactive: bool,
+    input: Option<Box<dyn BufRead>>,
 }
 
 impl Prompt {
+    fn new(interactive: bool) -> Self {
+        Self {
+            interactive,
+            input: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_input(mut self, input: Box<dyn BufRead>) -> Self {
+        self.input = Some(input);
+        self
+    }
+
     fn line(&mut self) -> anyhow::Result<String> {
         let mut s = String::new();
-        std::io::stdin().lock().read_line(&mut s)?;
+        match self.input.as_deref_mut() {
+            Some(r) => r.read_line(&mut s)?,
+            None => std::io::stdin().lock().read_line(&mut s)?,
+        };
         Ok(s.trim().to_string())
     }
 
@@ -1371,6 +1408,36 @@ impl Prompt {
     }
 }
 
+/// No device of a native platform is running: offer the web example, a
+/// custom web URL, or quitting with a device error. Returns the
+/// platform/URL decision so both call sites share one menu.
+fn pick_web_or_quit(
+    prompt: &mut Prompt,
+    web_url: &mut Option<String>,
+    device_msg: &str,
+) -> anyhow::Result<Platform> {
+    let options: Vec<String> = vec![
+        format!("Start with the web example ({WEB_EXAMPLE_URL}), needs no device"),
+        "Test a web page of my own".into(),
+        "Quit, I will boot a device first".into(),
+    ];
+    match prompt.choose("No device. What next?", &options, 0)? {
+        0 => {
+            *web_url = Some(WEB_EXAMPLE_URL.to_string());
+            Ok(Platform::Web)
+        }
+        1 => {
+            let url = prompt.ask("URL to test", "https://")?;
+            if url.trim().is_empty() || url.trim() == "https://" {
+                usage_bail!("web: a URL is needed");
+            }
+            *web_url = Some(url.trim().to_string());
+            Ok(Platform::Web)
+        }
+        _ => Err(super::no_device(device_msg, vec![])),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// A `.gitignore` that is not UTF-8 (UTF-16 from a Windows shell, a
@@ -1392,6 +1459,37 @@ mod tests {
     }
 
     use super::*;
+
+    fn scripted_prompt(input: &str) -> Prompt {
+        Prompt::new(true).with_input(Box::new(std::io::Cursor::new(input.to_string())))
+    }
+
+    #[test]
+    fn pick_web_or_quit_example_gives_web_and_example_url() {
+        let mut p = scripted_prompt("1\n");
+        let mut url = None;
+        let plat = pick_web_or_quit(&mut p, &mut url, "no device").unwrap();
+        assert_eq!(plat, Platform::Web);
+        assert_eq!(url.as_deref(), Some(WEB_EXAMPLE_URL));
+    }
+
+    #[test]
+    fn pick_web_or_quit_custom_url_gives_web_and_that_url() {
+        let mut p = scripted_prompt("2\nhttps://my.app/page\n");
+        let mut url = None;
+        let plat = pick_web_or_quit(&mut p, &mut url, "no device").unwrap();
+        assert_eq!(plat, Platform::Web);
+        assert_eq!(url.as_deref(), Some("https://my.app/page"));
+    }
+
+    #[test]
+    fn pick_web_or_quit_quit_gives_device_not_found_exit_3() {
+        let mut p = scripted_prompt("3\n");
+        let mut url = None;
+        let e = pick_web_or_quit(&mut p, &mut url, "no running android device").unwrap_err();
+        assert_eq!(super::super::exit_code_for(&e), 3);
+        assert!(url.is_none());
+    }
 
     fn el(id: &str, text: Option<&str>, y: i32, ty: &str) -> Element {
         Element {
