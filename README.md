@@ -163,6 +163,14 @@ No. A model is used to write a test with `atalanta explore` and to resolve a `do
 
 Only for `explore` and `do:` steps. Plain YAML tests need none. Local models work too: see [AI providers](docs/AI-PROVIDERS.md).
 
+### Will Android's developer verification stop it installing my test builds?
+
+Google's developer verification page says `adb` installs of unverified apps stay allowed, and Atalanta installs through `adb`. See [Understanding Android developer verification](https://support.google.com/android-developer-console/answer/16561738). Apps you hand to other people still need to be verified.
+
+### Why not Safari?
+
+Atalanta drives Chrome through DevTools and Firefox through WebDriver BiDi. Safari's `safaridriver` has no documented BiDi support, only classic WebDriver, so there is nothing to build on yet. Safari is out of scope before 1.0.
+
 ### Can my company use it? It's AGPL.
 
 Yes. Running `atalanta` against your app, locally or in CI, puts no AGPL obligations on your app, your tests or your pipeline: they are not derived from Atalanta's code. The AGPL applies only if you change Atalanta itself and ship it or offer it as a network service. See [Licence](#licence).
