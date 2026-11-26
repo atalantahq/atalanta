@@ -13,6 +13,7 @@ targets:
     sources: Sources
     dependencies:
       - package: AtalantaSyncProbe
+      - sdk: WebKit.framework
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -1,6 +1,6 @@
 # Atalanta Testbed (iOS)
 
-A tiny SwiftUI test app that the iOS smoke and feature-verification suites drive instead of the OS Settings app. One screen per feature: form, list, sheet, picker, permissions, network, crash.
+A tiny SwiftUI test app that the iOS smoke and feature-verification suites drive instead of the OS Settings app. One screen per feature: form, list, sheet, picker, permissions, network, webview, crash.
 
 Prerequisites: Xcode, `xcodegen` and a booted simulator.
 

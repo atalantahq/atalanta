@@ -31,6 +31,7 @@ struct HomeView: View {
         MenuItem(title: "Picker", destination: AnyView(PickerView())),
         MenuItem(title: "Permissions", destination: AnyView(PermissionsView())),
         MenuItem(title: "Network", destination: AnyView(NetworkView())),
+        MenuItem(title: "WebView", destination: AnyView(WebViewView())),
         MenuItem(title: "Crash", destination: AnyView(CrashView())),
     ]
 

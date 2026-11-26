@@ -67,3 +67,15 @@ tests:
       - assertVisible: { text: "url=https://example.com/?from=atalanta" }
       - tap: { id: "fetch_button" }
       - assertVisible: { text: "status=200" }
+
+  - name: webview_that_never_finishes_loading
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.WebView" }
+      - assertVisible: { text: "loading=true" }
+      - assertVisible: { text: "Web page text" }
+      - tap: { text: "Web button" }
+      - assertVisible: { text: "Web clicked" }
+      - tap: { id: "web_continue" }
+      - assertVisible: { id: "web_done" }
