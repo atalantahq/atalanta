@@ -101,6 +101,12 @@ pub(crate) fn action_name(action: &Action) -> String {
         Action::RestoreState { name } => format!("restoreState({name})"),
         Action::PressKey { .. } => "pressKey".to_string(),
         Action::HideKeyboard => "hideKeyboard".to_string(),
+        Action::SetLocation {
+            latitude,
+            longitude,
+        } => {
+            format!("setLocation({latitude},{longitude})")
+        }
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

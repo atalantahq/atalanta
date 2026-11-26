@@ -291,6 +291,8 @@ struct ScriptDriver {
     keyboard: Mutex<Option<atalanta_common::Rect>>,
     /// How often `hide_keyboard` was called.
     hide_keyboard_calls: AtomicUsize,
+    /// How often `set_location` was called, with `(lat, lon)`.
+    set_location_calls: Mutex<Vec<(f64, f64)>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -350,6 +352,7 @@ impl ScriptDriver {
             launches: Mutex::new(Vec::new()),
             keyboard: Mutex::new(None),
             hide_keyboard_calls: AtomicUsize::new(0),
+            set_location_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -662,6 +665,13 @@ impl PlatformDriver for ScriptDriver {
         self.hide_keyboard_calls.fetch_add(1, Ordering::SeqCst);
         *self.keyboard.lock().unwrap() = None;
         Ok(true)
+    }
+    async fn set_location(&self, _: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.set_location_calls
+            .lock()
+            .unwrap()
+            .push((latitude, longitude));
+        Ok(())
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
         self.liveness_reads.fetch_add(1, Ordering::SeqCst);
@@ -1144,6 +1154,9 @@ impl PlatformDriver for HangingTap {
     async fn hide_keyboard(&self, d: &str) -> Result<bool> {
         self.0.hide_keyboard(d).await
     }
+    async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.0.set_location(d, latitude, longitude).await
+    }
     async fn screenshot(&self, _: &str) -> Result<Vec<u8>> {
         std::future::pending().await
     }
@@ -1221,6 +1234,9 @@ impl PlatformDriver for CrashingTap {
     }
     async fn hide_keyboard(&self, d: &str) -> Result<bool> {
         self.0.hide_keyboard(d).await
+    }
+    async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.0.set_location(d, latitude, longitude).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -1735,6 +1751,9 @@ impl PlatformDriver for CoveredUnlessForced {
     }
     async fn hide_keyboard(&self, d: &str) -> Result<bool> {
         self.0.hide_keyboard(d).await
+    }
+    async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.0.set_location(d, latitude, longitude).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -4217,6 +4236,9 @@ impl PlatformDriver for StateKeeping {
     async fn hide_keyboard(&self, d: &str) -> Result<bool> {
         self.0.hide_keyboard(d).await
     }
+    async fn set_location(&self, d: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.0.set_location(d, latitude, longitude).await
+    }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
     }
@@ -5833,6 +5855,29 @@ async fn hide_keyboard_step() {
         .unwrap();
     assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
     assert_eq!(driver.hide_keyboard_calls.load(Ordering::SeqCst), 1);
+}
+
+/// `setLocation` reaches the driver with both values.
+#[tokio::test]
+async fn set_location_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetLocation {
+                latitude: 51.5,
+                longitude: -0.1,
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_location_calls.lock().unwrap().as_slice(),
+        &[(51.5, -0.1)]
+    );
 }
 
 /// Scroll strokes stay above the keyboard (both points have y < keyboard top).

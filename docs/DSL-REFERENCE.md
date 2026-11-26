@@ -236,6 +236,15 @@ Argument: string or map: `name`.
 
 - `name` (string)
 
+### `setLocation`
+
+Set the device location the app sees (`latitude`, `longitude` in degrees): `adb emu geo fix` on Android, `xcrun simctl location set` on iOS simulators, a CDP geolocation override on web.
+
+Argument: map: `latitude`, `longitude`.
+
+- `latitude` (number)
+- `longitude` (number)
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

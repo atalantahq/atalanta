@@ -145,6 +145,13 @@ fn action_arg(action: &str) -> Value {
             &["run"],
         ),
         "clearMocks" | "goBack" | "refresh" | "hideKeyboard" => no_args(),
+        "setLocation" => obj(
+            json!({
+                "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+                "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+            }),
+            &["latitude", "longitude"],
+        ),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",
@@ -971,6 +978,7 @@ mod tests {
                      capture: {{ ID: \"$.id\", LOC: {{ header: location }} }}, retry: {{ count: 2 }} }}"
                 ),
                 "repeat" => format!("{a}: {{ times: 2, while: {{ visible: {{ text: \"x\" }} }}, steps: [tap: {{ text: \"x\" }}] }}"),
+                "setLocation" => format!("{a}: {{ latitude: 51.5, longitude: -0.1 }}"),
                 _ => format!("{a}: \"tap the button\""),
             }
         };

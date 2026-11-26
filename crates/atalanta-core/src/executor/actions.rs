@@ -33,6 +33,7 @@ impl<'a> TestExecutor<'a> {
                 | Action::Exec(_)
                 | Action::HideKeyboard
                 | Action::Repeat { .. }
+                | Action::SetLocation { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -967,6 +968,14 @@ impl<'a> TestExecutor<'a> {
             }
             Action::PressKey { key } => self.driver.press_key(device_id, key.clone()).await,
             Action::HideKeyboard => self.driver.hide_keyboard(device_id).await.map(|_| ()),
+            Action::SetLocation {
+                latitude,
+                longitude,
+            } => self
+                .driver
+                .set_location(device_id, *latitude, *longitude)
+                .await
+                .map(|_| ()),
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;
                 Ok(())

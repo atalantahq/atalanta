@@ -2996,6 +2996,119 @@
         },
         {
           "additionalProperties": false,
+          "description": "Set the device location the app sees (`latitude`, `longitude` in degrees): `adb emu geo fix` on Android, `xcrun simctl location set` on iOS simulators, a CDP geolocation override on web.",
+          "properties": {
+            "checkpoint": {
+              "description": "The claim an AI check confirms after this step under verify: checkpoints or strict (on natural-language steps also true: their own waitUntil or intent)",
+              "type": "string"
+            },
+            "optional": {
+              "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it",
+              "type": "boolean"
+            },
+            "setLocation": {
+              "additionalProperties": false,
+              "properties": {
+                "latitude": {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                "longitude": {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "latitude",
+                "longitude"
+              ],
+              "type": "object"
+            },
+            "settle": {
+              "description": "This step's settle: none (act and move on), auto, or its own timings",
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "off",
+                    "auto"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "cap_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quietMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quiet_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactionMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reaction_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "timeout_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "setLocation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Press a key (`back`, `home`, `enter`, …).",
           "properties": {
             "checkpoint": {

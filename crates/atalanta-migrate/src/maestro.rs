@@ -64,7 +64,7 @@ struct Converted {
     flows: BTreeMap<String, Vec<Value>>,
     issues: Vec<MigrationIssue>,
     skipped: usize,
-    /// Host programs the converted `exec` steps run (`setLocation`): the
+    /// Host programs the converted steps run (`setLocation`): the
     /// suite's `config.exec.allow`.
     exec_allow: std::collections::BTreeSet<String>,
 }
@@ -1884,20 +1884,20 @@ fn convert_swipe(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Value> {
     }
 }
 
-/// `setLocation: { latitude, longitude }` → two `exec` steps, one per
-/// platform, each `optional: true` because only one of them applies to the
-/// device the test runs on: `adb emu geo fix` (an Android emulator) and
-/// `xcrun simctl location … set` (an iOS simulator). `adb` and `xcrun` go
-/// into `config.exec.allow`. Real devices can't be moved this way.
+/// `setLocation: { latitude, longitude }` → one `setLocation` step whose
+/// `latitude`/`longitude` may be numbers or numeric strings. Anything that
+/// doesn't parse as a finite coordinate pair is warned and skipped; the
+/// converter can't move a real device, so it keeps the YAML as-is and tells
+/// the user to set the location on-device.
 fn convert_set_location(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Vec<Value>> {
-    let coord = |k: &str| -> Option<String> {
+    let coord = |k: &str| -> Option<f64> {
         let v = arg.as_mapping()?.get(k)?;
         let n = match v {
             Value::Number(n) => n.as_f64(),
             Value::String(t) => t.trim().parse::<f64>().ok(),
             _ => None,
         }?;
-        n.is_finite().then(|| n.to_string())
+        n.is_finite().then_some(n)
     };
     let (Some(lat), Some(lon)) = (coord("latitude"), coord("longitude")) else {
         ctx.issues.push(issue(
@@ -1909,35 +1909,17 @@ fn convert_set_location(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Vec<V
         return None;
     };
     warn_unused(arg, &["latitude", "longitude"], line, "setLocation", ctx);
-    let exec = |run: Vec<&str>| {
-        let mut m = Mapping::new();
-        m.insert(
-            Value::from("exec"),
-            map(vec![(
-                "run",
-                Value::Sequence(run.into_iter().map(Value::from).collect()),
-            )]),
-        );
-        m.insert(Value::from("optional"), Value::from(true));
-        Value::Mapping(m)
-    };
-    let dev = "${ATALANTA_DEVICE_ID}";
-    let ll = format!("{lat},{lon}");
-    ctx.exec_allow.insert("adb".into());
-    ctx.exec_allow.insert("xcrun".into());
-    ctx.issues.push(issue(
-        line,
-        Severity::Info,
+    Some(vec![step(
         "setLocation",
-        "setLocation became two optional `exec` steps (adb emu geo fix for an Android \
-         emulator, xcrun simctl location for an iOS simulator; the one for the other platform \
-         fails as a warning), with adb and xcrun in config.exec.allow. Real devices can't be \
-         moved this way; keep the one your suite needs",
-    ));
-    Some(vec![
-        exec(vec!["adb", "-s", dev, "emu", "geo", "fix", &lon, &lat]),
-        exec(vec!["xcrun", "simctl", "location", dev, "set", &ll]),
-    ])
+        Value::Mapping(
+            vec![
+                ("latitude".into(), Value::from(lat)),
+                ("longitude".into(), Value::from(lon)),
+            ]
+            .into_iter()
+            .collect(),
+        ),
+    )])
 }
 
 /// `text` as one word for a POSIX shell.
@@ -3055,7 +3037,7 @@ mod tests {
     }
 
     #[test]
-    fn set_location_becomes_one_exec_step_per_platform() {
+    fn set_location_becomes_one_set_location_step() {
         let (result, suite) = migrate(
             "setloc",
             &[(
@@ -3064,24 +3046,14 @@ mod tests {
             )],
         );
         assert!(result.success, "{:?}", result.issues);
+        let s = &suite.tests[0].steps;
         let a = actions(&suite);
         assert!(
-            a[0].contains("adb") && a[0].contains("4.89") && a[0].contains("52.37"),
-            "{}",
-            a[0]
+            a[0].contains("SetLocation") && a[0].contains("52.37") && a[0].contains("4.89"),
+            "expected a SetLocation step, got {a:?}"
         );
-        assert!(
-            a[1].contains("simctl") && a[1].contains("52.37,4.89"),
-            "{}",
-            a[1]
-        );
-        assert!(suite.tests[0].steps[0].modifiers.optional);
-        assert!(suite.tests[0].steps[1].modifiers.optional);
-        let allow = &suite.config.exec.as_ref().unwrap().allow;
-        assert!(
-            allow.iter().any(|p| p == "adb") && allow.iter().any(|p| p == "xcrun"),
-            "{allow:?}"
-        );
+        assert_eq!(s.len(), 2, "{s:?}");
+        assert!(!suite.tests[0].steps[0].modifiers.optional);
     }
 
     /// Review 15 §2: device settings Maestro sets itself are one adb or

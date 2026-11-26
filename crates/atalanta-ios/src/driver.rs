@@ -3170,6 +3170,18 @@ impl PlatformDriver for IosDriver {
             .await;
         shown
     }
+
+    async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "setLocation needs a simulator: a real iPhone's location can't be set from the host"
+                    .into(),
+            ));
+        }
+        self.simctl
+            .set_location(device_id, latitude, longitude)
+            .await
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
@@ -4705,6 +4717,30 @@ mod sync_port_tests {
             .filter_map(|l| l.split_whitespace().nth(3).map(str::to_string))
             .collect();
         assert_eq!(calls, ["override", "clear", "override"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn set_location_runs_simctl_location_set() {
+        let dir =
+            std::env::temp_dir().join(format!("atalanta-set-location-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv");
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(&xcrun, &format!("echo \"$*\" >> '{}'", log.display()));
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        d.set_location(SIM, 51.5, -0.1).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap().trim(),
+            format!("simctl location {SIM} set 51.5,-0.1")
+        );
+        let err = d
+            .set_location("00008110-000864C80A80802E", 51.5, -0.1)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

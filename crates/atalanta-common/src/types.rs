@@ -752,6 +752,14 @@ pub enum Action {
     /// a keyboard is showing; iOS: tap a point above the keyboard). A no-op
     /// when nothing is shown.
     HideKeyboard,
+    /// Report the device's location to the app (`setLocation`):
+    /// `latitude` and `longitude` in degrees, as the platform's location
+    /// provider would report them. Android only (`adb emu geo fix`), iOS
+    /// only (`xcrun simctl location set`), or a CDP override on web.
+    SetLocation {
+        latitude: f64,
+        longitude: f64,
+    },
     Wait {
         ms: u64,
     },

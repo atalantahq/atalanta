@@ -795,7 +795,8 @@ fn interpolate_action(
         | Action::TapXY { .. }
         | Action::GoBack
         | Action::Refresh
-        | Action::HideKeyboard => {}
+        | Action::HideKeyboard
+        | Action::SetLocation { .. } => {}
         Action::Goto { url } => *url = f(url)?,
         Action::SaveState { name } | Action::RestoreState { name } => *name = f(name)?,
         Action::AssertScreenshot {

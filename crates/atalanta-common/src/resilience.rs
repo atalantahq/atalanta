@@ -970,6 +970,16 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        let did = device_id.to_string();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let inner = self.inner.clone();
+            async move { inner.set_location(&did, latitude, longitude).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1223,6 +1233,9 @@ mod tests {
         }
         async fn hide_keyboard(&self, _: &str) -> Result<bool> {
             Ok(true)
+        }
+        async fn set_location(&self, _: &str, _: f64, _: f64) -> Result<()> {
+            Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
             Ok(())
@@ -1539,6 +1552,19 @@ mod tests {
             Some(1440)
         );
         assert!(d.hide_keyboard("d").await.unwrap());
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn set_location_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(|| AtalantaError::AssertionFailed {
+            expected: "reachable".into(),
+            actual: "covered".into(),
+            selector: String::new(),
+            screenshot: None,
+        }));
+        let d = ResilientDriver::new(inner.clone());
+        d.set_location("d", 51.5, -0.1).await.unwrap();
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 

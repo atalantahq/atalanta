@@ -343,6 +343,9 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             Action::TapXY { .. } | Action::InputRaw { .. } | Action::Goto { .. } if headless => {
                 Can::Never("the headless driver can't run tapXY, inputRaw or openLink/goto")
             }
+            Action::SetLocation { .. } if headless => {
+                Can::Never("the headless driver can't set a location")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -361,6 +364,7 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::Goto { .. }
             | Action::SaveState { .. }
             | Action::RestoreState { .. }
+            | Action::SetLocation { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -716,7 +720,8 @@ fn validate_step(
         | Action::Goto { .. }
         | Action::GoBack
         | Action::Refresh
-        | Action::HideKeyboard => {}
+        | Action::HideKeyboard
+        | Action::SetLocation { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()

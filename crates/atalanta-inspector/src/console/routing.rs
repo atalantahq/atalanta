@@ -323,6 +323,9 @@ impl PlatformDriver for RoutingDriver {
     async fn hide_keyboard(&self, id: &str) -> Result<bool> {
         self.of(id)?.hide_keyboard(id).await
     }
+    async fn set_location(&self, id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        self.of(id)?.set_location(id, latitude, longitude).await
+    }
     async fn tap_xy(&self, id: &str, x: i32, y: i32) -> Result<()> {
         self.of(id)?.tap_xy(id, x, y).await
     }

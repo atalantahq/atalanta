@@ -543,6 +543,7 @@ pub const ACTION_KEYS: &[&str] = &[
     "assertScreenshot",
     "saveState",
     "restoreState",
+    "setLocation",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1043,6 +1044,33 @@ where
         "hideKeyboard" => {
             no_args(map, key)?;
             Ok(Action::HideKeyboard)
+        }
+        "setLocation" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct SetLocationDsl {
+                #[serde(alias = "lat")]
+                latitude: f64,
+                #[serde(alias = "lon")]
+                longitude: f64,
+            }
+            let v: SetLocationDsl = map.next_value()?;
+            if !(-90.0..=90.0).contains(&v.latitude) {
+                return Err(de::Error::custom(format!(
+                    "setLocation latitude is -90 to 90, got {}",
+                    v.latitude
+                )));
+            }
+            if !(-180.0..=180.0).contains(&v.longitude) {
+                return Err(de::Error::custom(format!(
+                    "setLocation longitude is -180 to 180, got {}",
+                    v.longitude
+                )));
+            }
+            Ok(Action::SetLocation {
+                latitude: v.latitude,
+                longitude: v.longitude,
+            })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3162,6 +3190,43 @@ tests:
         assert!(matches!(a, atalanta_common::Action::HideKeyboard));
         let a = one_step("hideKeyboard: {}").unwrap();
         assert!(matches!(a, atalanta_common::Action::HideKeyboard));
+    }
+
+    #[test]
+    fn set_location_parses_long_and_alias_forms() {
+        let a = one_step("setLocation: { latitude: 51.5, longitude: -0.1 }").unwrap();
+        match a {
+            atalanta_common::Action::SetLocation {
+                latitude,
+                longitude,
+            } => {
+                assert_eq!(latitude, 51.5);
+                assert_eq!(longitude, -0.1);
+            }
+            other => panic!("expected SetLocation, got {other:?}"),
+        }
+        // `lat` / `lon` aliases.
+        let a = one_step("setLocation: { lat: 51.5, lon: -0.1 }").unwrap();
+        match a {
+            atalanta_common::Action::SetLocation {
+                latitude,
+                longitude,
+            } => {
+                assert_eq!(latitude, 51.5);
+                assert_eq!(longitude, -0.1);
+            }
+            other => panic!("expected SetLocation, got {other:?}"),
+        }
+        // Number form `setLocation: 51.5` is not supported (a map is required).
+        assert!(one_step("setLocation: 51.5").is_err());
+        // Unknown key is rejected.
+        assert!(one_step("setLocation: { latitude: 51.5, longitude: -0.1, bogus: 1 }").is_err());
+        // Latitude out of range.
+        assert!(one_step("setLocation: { latitude: 91, longitude: 0 }").is_err());
+        // Longitude out of range.
+        assert!(one_step("setLocation: { latitude: 0, longitude: 181 }").is_err());
+        // String value.
+        assert!(one_step("setLocation: { latitude: 51.5, longitude: -0.1x }").is_err());
     }
 
     #[test]

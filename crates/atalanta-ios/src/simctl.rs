@@ -141,6 +141,13 @@ impl Simctl {
         Ok(())
     }
 
+    pub async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        let at = format!("{latitude},{longitude}");
+        self.run(&["location", device_id, "set", &at])
+            .await
+            .map(|_| ())
+    }
+
     /// Shut down a simulator device.
     pub async fn shutdown(&self, device_id: &str) -> Result<()> {
         debug!(device = device_id, "shutting down simulator");

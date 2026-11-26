@@ -378,6 +378,14 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// Report the device's location to the app (`setLocation`). Returns whether
+    /// the location was set. Defaults to unsupported.
+    async fn set_location(&self, _device_id: &str, _latitude: f64, _longitude: f64) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setLocation isn't supported on this platform".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

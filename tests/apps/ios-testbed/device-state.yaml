@@ -1,0 +1,15 @@
+# Device-state steps against the testbed's Device screen (simulator only).
+appId: dev.atalanta.testbed
+
+config:
+  platform: ios
+
+tests:
+  - name: set_location
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Device" }
+      - setLocation: { latitude: 52.3676, longitude: 4.9041 }
+      - tap: { id: "read_location" }
+      - assertVisible: { id: "location_value", text: "52.3676,4.9041" }

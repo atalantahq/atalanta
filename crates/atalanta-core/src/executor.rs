@@ -2077,6 +2077,7 @@ fn is_mutating(action: &Action) -> bool {
             | Action::TapXY { .. }
             | Action::InputRaw { .. }
             | Action::RestoreState { .. }
+            | Action::SetLocation { .. }
     )
 }
 

@@ -328,6 +328,25 @@ The web adds `goBack`, `refresh`, `mockRequest`/`clearMocks` and `css`/`xpath` s
 
 `swipe: up` is the finger moving up, so the page scrolls down, the same as on a device.
 
+## Device state
+
+Steps that change the device rather than the screen. The change outlasts the test: set it back in a later step when other tests need the default.
+
+`setLocation` moves the device to a latitude and longitude (`lat` and `lon` also work):
+
+```yaml
+tests:
+  - name: Weather near London
+    steps:
+      - launchApp
+      - setLocation: { latitude: 51.5074, longitude: -0.1278 }
+      - assertVisible: "London"
+```
+
+It works on an iOS simulator (`simctl location`), an Android emulator (`emu geo fix`) and in Chrome (the
+geolocation permission is granted and the position overridden). A real iPhone or Android phone can't be moved from
+the host, so there it fails as unsupported.
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

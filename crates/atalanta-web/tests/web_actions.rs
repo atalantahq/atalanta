@@ -683,3 +683,28 @@ async fn strict_accepts_a_click_on_the_control_holding_the_target() {
     assert!(err.to_string().contains("ancestor"), "{err}");
     d.cleanup().await;
 }
+
+/// `setLocation` grants geolocation and overrides the position.
+#[tokio::test]
+async fn set_location_overrides_geolocation() {
+    require_chrome!();
+    let base = serve(&[("/g.html", GEO)]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{base}/g.html"), false)
+        .await
+        .unwrap();
+    d.set_location("web", 51.5074, -0.1278).await.unwrap();
+    let got = d
+        .debug_eval_main(
+            "new Promise((r, e) => navigator.geolocation.getCurrentPosition(\
+             (p) => r(JSON.stringify([p.coords.latitude, p.coords.longitude])), e))",
+        )
+        .await
+        .unwrap();
+    let got = got.as_str().unwrap();
+    assert!(got.contains("51.5074"), "{got}");
+    assert!(got.contains("-0.1278"), "{got}");
+    d.cleanup().await;
+}
+
+const GEO: &str = "<!doctype html><html><body>geo</body></html>";

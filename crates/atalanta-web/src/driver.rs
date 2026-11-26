@@ -1089,6 +1089,14 @@ impl WebDriver {
         self.page_handle(device_id).await
     }
 
+    /// The device's browser context in the shared Chrome (context mode).
+    async fn context_of(
+        &self,
+        device_id: &str,
+    ) -> Option<chromiumoxide::cdp::browser_protocol::browser::BrowserContextId> {
+        self.sessions.lock().await.get(device_id)?.context.clone()
+    }
+
     async fn page_handle(&self, device_id: &str) -> Result<Arc<Page>> {
         let follow = match self.sessions.lock().await.get_mut(device_id) {
             Some(s) => match s.tabs.next_change(&s.page, &s.openers) {
@@ -2200,6 +2208,27 @@ impl atalanta_common::PlatformDriver for WebDriver {
         };
         let page = self.page_handle(device_id).await?;
         page.press_key(key_str).await
+    }
+
+    async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        use chromiumoxide::cdp::browser_protocol::browser::{
+            PermissionDescriptor, PermissionSetting, SetPermissionParams,
+        };
+        use chromiumoxide::cdp::browser_protocol::emulation::SetGeolocationOverrideParams;
+        let page = self.page_handle(device_id).await?;
+        let mut grant = SetPermissionParams::new(
+            PermissionDescriptor::new("geolocation"),
+            PermissionSetting::Granted,
+        );
+        grant.browser_context_id = self.context_of(device_id).await;
+        page.exec(grant).await?;
+        let at = SetGeolocationOverrideParams::builder()
+            .latitude(latitude)
+            .longitude(longitude)
+            .accuracy(1.0)
+            .build();
+        page.exec(at).await?;
+        Ok(())
     }
 
     // ──────────────────────────────────────────────

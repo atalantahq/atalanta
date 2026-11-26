@@ -2183,6 +2183,29 @@ impl PlatformDriver for AndroidDriver {
         })
     }
 
+    async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
+        if !crate::emulator::is_emulator_serial(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "setLocation needs an emulator: a real Android device's location can't be set over adb"
+                    .into(),
+            ));
+        }
+        // The emulator console takes longitude first.
+        let (lon, lat) = (longitude.to_string(), latitude.to_string());
+        let out = self
+            .adb
+            .run_device(device_id, &["emu", "geo", "fix", &lon, &lat])
+            .await?;
+        if out.trim_start().starts_with("KO") {
+            return Err(AtalantaError::CommandFailed {
+                device_id: device_id.into(),
+                command: "emu geo fix".into(),
+                detail: out,
+            });
+        }
+        Ok(())
+    }
+
     /// Media sessions and call state in one adb round-trip.
     async fn system_state(&self, device_id: &str) -> Result<atalanta_common::SystemState> {
         let out = self
@@ -3835,6 +3858,27 @@ mod app_id_tests {
         );
         let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
         (fake, d)
+    }
+
+    #[tokio::test]
+    async fn set_location_runs_geo_fix_longitude_first() {
+        let fake = FakeAdb::new("set-location-emulator");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        d.set_location("emulator-5554", 51.5, -0.1).await.unwrap();
+        assert_eq!(
+            fake.calls("emu"),
+            vec!["EMU:geo fix -0.1 51.5"],
+            "{}",
+            fake.log()
+        );
+    }
+
+    #[tokio::test]
+    async fn set_location_on_a_real_device_is_unsupported() {
+        let fake = FakeAdb::new("set-location-device");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        let err = d.set_location("R58M12345", 51.5, -0.1).await.unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
     }
 
     const FATAL: &str = "E/AndroidRuntime( 5555): FATAL EXCEPTION: main\nE/AndroidRuntime( 5555): Process: com.atalanta.lab, PID: 5555\nE/AndroidRuntime( 5555): java.lang.IllegalStateException: boom\n";

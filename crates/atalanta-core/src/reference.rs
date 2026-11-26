@@ -37,6 +37,7 @@ pub fn action_doc(action: &str) -> &'static str {
         "assertScreenshot" => "Compare the screen with the baseline `atalanta-baselines/<platform>[-headless]/<W>x<H>/<name>.png`; a missing baseline is written and the step fails.",
         "saveState" => "Save the app's data under a name (iOS simulator: data container clone; Android: run-as tar on debuggable builds, else an emulator snapshot).",
         "restoreState" => "Put back app data saved with `saveState`; the app is left stopped.",
+        "setLocation" => "Set the device location the app sees (`latitude`, `longitude` in degrees): `adb emu geo fix` on Android, `xcrun simctl location set` on iOS simulators, a CDP geolocation override on web.",
         "pressKey" => "Press a key (`back`, `home`, `enter`, …).",
         "hideKeyboard" => "Hide the soft keyboard if one is showing (Android only for now: Escape, then Back if it stays up); a no-op when none is.",
         "wait" => "Sleep `ms` milliseconds. Prefer an assertion: it waits only as long as needed.",
