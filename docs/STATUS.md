@@ -1,6 +1,6 @@
 # Verification status
 
-Atalanta 0.2.0 is the first release. What has been run, where, and what has not. Last updated 2026-11-26.
+The latest release is Atalanta 0.2.1. What has been run, where, and what has not. Last updated 2026-11-26.
 
 Each feature has one of four states:
 
@@ -19,6 +19,7 @@ Each feature has one of four states:
 | Android hardware | One tablet (Android 14): the Settings app and the trust gates. |
 | iPhone hardware | One iPhone 12 (iOS 26.5, wired): Settings, a test app and the trust gates. The Wi-Fi runner and AtalantaRunner have not been run on a phone. |
 | API tests | Verified against local HTTP servers and a public server over TLS (macOS), and in CI on Linux over TLS to a server with a private CA and to a public one; expired and wrong-host certificates are refused. |
+| CI and releases | The GitHub Action runs on GitHub in `dogfood-action.yml` (headless Chrome, every pull request and nightly). The device workflows (`device-smoke.yml`, `flutter-bridge.yml`, `probes.yml`) have never run there. Release binaries, Homebrew, crates.io and npm are published (0.2.1). |
 | Device clouds | Not run. |
 
 `atalanta run` and `validate` print an experimental warning for each feature a suite uses that hasn't run on a device yet.
@@ -112,7 +113,8 @@ Each feature has one of four states:
 | Feature | State | Not yet verified |
 |---|---|---|
 | Opt-in CI workflows (device smoke, Flutter bridge, probes) | Syntax checked | Never run on GitHub |
-| GitHub Action (`action.yml`) | Host tests | Never run on GitHub |
+| API tests over TLS on Linux (`api-tls.yml`) | Verified on GitHub Actions (private-CA server behind Caddy, and a public server; every pull request and nightly) | The mitmproxy run |
+| GitHub Action (`action.yml`) | Verified on GitHub Actions (`dogfood-action.yml`: sharded headless-Chrome suite, then check mode; every pull request and nightly) | Android and iOS jobs |
 | Release binaries, install script, Homebrew | Released (0.2.0, 0.2.1) | |
 | npm and crates.io packages | Published (crates.io 0.2.0 and 0.2.1, npm 0.2.1) | The npm install on each platform |
 
