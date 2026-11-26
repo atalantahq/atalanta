@@ -250,6 +250,18 @@ fn action_arg(action: &str) -> Value {
             obj(json!({ "name": { "type": "string" } }), &["name"])
         ]}),
         "do" | "act" | "assert" | "expect" => json!({ "type": "string" }),
+        "repeat" => {
+            let mut v = obj(
+                json!({
+                    "times": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                    "while": condition_schema("Run the steps again while this holds (checked before each round)"),
+                    "steps": { "type": "array", "items": { "$ref": "#/definitions/step" }, "minItems": 1 }
+                }),
+                &["steps"],
+            );
+            v["anyOf"] = json!([{ "required": ["times"] }, { "required": ["while"] }]);
+            v
+        }
         _ => any_value(),
     }
 }
@@ -958,6 +970,7 @@ mod tests {
                      expect: {{ status: 2xx, json: {{ \"$.id\": {{ type: string, length: {{ gte: 1 }} }}, n: 3 }}, maxMs: 500 }}, \
                      capture: {{ ID: \"$.id\", LOC: {{ header: location }} }}, retry: {{ count: 2 }} }}"
                 ),
+                "repeat" => format!("{a}: {{ times: 2, while: {{ visible: {{ text: \"x\" }} }}, steps: [tap: {{ text: \"x\" }}] }}"),
                 _ => format!("{a}: \"tap the button\""),
             }
         };

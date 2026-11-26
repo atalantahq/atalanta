@@ -213,6 +213,21 @@ fn resolve_steps<'a>(
                 }
                 resolved.extend(inner);
             }
+            Action::Repeat {
+                times,
+                while_,
+                steps: body,
+            } => {
+                let body = resolve_steps(body, flow_map, test_name, stack, blocks, calls, params)?;
+                resolved.push(Step {
+                    action: Action::Repeat {
+                        times: *times,
+                        while_: while_.clone(),
+                        steps: body,
+                    },
+                    ..step.clone()
+                });
+            }
             _ => {
                 resolved.push(step.clone());
             }
@@ -832,6 +847,30 @@ mod tests {
     }
 
     /// Parse, interpolate with `env` as the environment, resolve.
+    #[test]
+    fn a_run_flow_inside_a_repeat_is_inlined_there() {
+        let tests = resolved(
+            "appId: a\nflows:\n  - id: add\n    steps:\n      - tap: { text: Add }\n      - tap: { text: Ok }\ntests:\n  - name: t\n    steps:\n      - repeat:\n          times: 2\n          steps:\n            - runFlow: add\n              when: { visible: { text: Add } }\n",
+            &[],
+        )
+        .unwrap();
+        let Action::Repeat { steps, .. } = &tests[0].steps[0].action else {
+            panic!("{:?}", tests[0].steps[0].action)
+        };
+        let tapped: Vec<_> = steps
+            .iter()
+            .map(|s| match &s.action {
+                Action::Tap { selector } => selector.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            tapped,
+            [Selector::Text("Add".into()), Selector::Text("Ok".into())]
+        );
+        assert!(steps.iter().all(|s| s.modifiers.when_flows.len() == 1));
+    }
+
     fn resolved(yaml: &str, env: &[(&str, &str)]) -> Result<Vec<TestCase>> {
         let mut suite = crate::parser::parse_suite_from_str(yaml)?;
         let env: HashMap<String, String> = env

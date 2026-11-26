@@ -711,6 +711,18 @@ fn validate_step(
         | Action::GoBack
         | Action::Refresh
         | Action::HideKeyboard => {}
+        Action::Repeat { while_, steps, .. } => {
+            for sel in while_
+                .iter()
+                .flat_map(|c| [&c.visible, &c.not_visible])
+                .flatten()
+            {
+                validate_selector(sel, context_name, step_index)?;
+            }
+            for step in steps {
+                validate_step(step, context_name, step_index, flow_ids)?;
+            }
+        }
     }
     Ok(())
 }
@@ -903,6 +915,21 @@ mod tests {
         let e = validate_suite(&suite("Nokia 3310")).unwrap_err();
         assert!(matches!(e, AtalantaError::Config(_)), "{e}");
         assert!(e.to_string().contains("Pixel 7"), "{e}");
+    }
+
+    #[test]
+    fn a_repeat_body_is_validated() {
+        let suite = |body: &str| {
+            crate::parse_suite_from_str(&format!(
+                "appId: x\ntests:\n  - name: t\n    steps:\n      - repeat:\n          times: 2\n          steps:\n            - {body}\n"
+            ))
+            .unwrap()
+        };
+        validate_suite(&suite("tap: { text: Add }")).unwrap();
+        let e = validate_suite(&suite("tap: { text: \"\" }")).unwrap_err();
+        assert!(e.to_string().contains("selector value is empty"), "{e}");
+        let e = validate_suite(&suite("runFlow: nowhere")).unwrap_err();
+        assert!(e.to_string().contains("nowhere"), "{e}");
     }
 
     /// D-W4: a web suite's `swipe: <direction>` gets a one-release note

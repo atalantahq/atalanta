@@ -47,6 +47,7 @@ pub fn action_doc(action: &str) -> &'static str {
         "openLink" => "Same as `goto` (Maestro's name).",
         "goBack" => "Web only: the browser's back button (on a device use `pressKey: back`).",
         "refresh" => "Web only: reload the page.",
+        "repeat" => "Run `steps` `times` times (1 to 1000), or while the `while` condition holds (checked before each round; still true after 100 rounds fails), or both: whichever ends first. `timeoutMs` is the whole loop's budget (default 300000). All platforms.",
         "exec" => "Run a program on the host (no shell; a string is split on spaces) that `config.exec.allow` lists; check its exit code (`expect.exitCode`, default 0) and output (`expect.contains`), and `capture` its trimmed output as `${NAME}`. Off unless allowed; `ATALANTA_DEVICE_ID` is set for it.",
         "http" => "Send an HTTP request; check `expect` (status, headers, JSONPath values, body, `maxMs`) and `capture` values as `${NAME}` for later steps. Needs no device.",
         "do" | "act" => "Natural-language action: a model picks one action and one element from the screen; the selector is built and checked in code.",

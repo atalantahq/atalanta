@@ -3850,6 +3850,163 @@ async fn an_infrastructure_error_in_a_when_lookup_fails_the_step_instead_of_skip
     );
 }
 
+fn repeat(times: Option<u32>, while_: Option<Condition>, steps: Vec<Step>) -> Step {
+    step(Action::Repeat {
+        times,
+        while_,
+        steps,
+    })
+}
+
+fn shown(text: &str) -> Option<Condition> {
+    Some(Condition {
+        visible: Some(Selector::Text(text.into())),
+        ..Default::default()
+    })
+}
+
+async fn run(driver: &ScriptDriver, timeout_ms: u64, steps: Vec<Step>) -> TestResult {
+    let mut ex = TestExecutor::new(driver, config(timeout_ms), "app");
+    ex.execute_test(&test_case(steps), "d", "app")
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn repeat_times_runs_the_body_that_many_times() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let r = run(
+        &driver,
+        1000,
+        vec![repeat(Some(3), None, vec![step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(driver.taps.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn repeat_while_ends_when_its_condition_turns_false() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0), node("m", "More", 10)])
+        .after(6, |s| {
+            s.children.retain(|c| c.text.as_deref() != Some("More"))
+        });
+    let r = run(
+        &driver,
+        1000,
+        vec![repeat(None, shown("More"), vec![step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    let taps = driver.taps.lock().unwrap().len();
+    assert!((1..10).contains(&taps), "{taps} taps");
+}
+
+#[tokio::test]
+async fn repeat_while_false_at_the_start_runs_nothing() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let r = run(
+        &driver,
+        1000,
+        vec![repeat(None, shown("More"), vec![step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert!(driver.taps.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn repeat_while_that_never_ends_fails_at_the_cap() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let r = run(
+        &driver,
+        1000,
+        vec![repeat(None, shown("Add"), vec![step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Failed);
+    let msg = r.error_message.unwrap();
+    assert!(msg.contains("still held after 100 iterations"), "{msg}");
+    assert_eq!(driver.taps.lock().unwrap().len(), 100);
+}
+
+#[tokio::test]
+async fn repeat_times_bounds_a_while_without_failing() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let r = run(
+        &driver,
+        1000,
+        vec![repeat(Some(2), shown("Add"), vec![step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(driver.taps.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_failing_body_step_fails_the_repeat_and_names_where() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let steps = vec![
+        repeat(Some(2), None, vec![step(tap("Add")), step(tap("Missing"))]),
+        step(tap("Add")),
+    ];
+    let r = run(&driver, 300, steps).await;
+    assert_eq!(r.status, TestStatus::Failed);
+    let msg = r.error_message.unwrap();
+    assert!(msg.contains("iteration 1, step 2 (tap"), "{msg}");
+    assert_eq!(r.steps[1].status, StepStatus::Skipped);
+    assert_eq!(driver.taps.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_optional_body_step_only_warns() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let mut missing = step(tap("Missing"));
+    missing.modifiers.optional = true;
+    let r = run(
+        &driver,
+        300,
+        vec![repeat(Some(2), None, vec![missing, step(tap("Add"))])],
+    )
+    .await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(driver.taps.lock().unwrap().len(), 2);
+    assert!(
+        r.warnings
+            .iter()
+            .any(|w| w.contains("optional step") && w.contains("repeat")),
+        "{:?}",
+        r.warnings
+    );
+}
+
+#[tokio::test]
+async fn a_repeat_that_uses_up_its_budget_says_so() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let mut r = repeat(Some(10), None, vec![step(Action::Wait { ms: 150 })]);
+    r.timeout_ms = Some(200);
+    let r = run(&driver, 1000, vec![r]).await;
+    assert_eq!(r.status, TestStatus::Failed);
+    let msg = r.error_message.unwrap();
+    assert!(msg.contains("200 ms ran out after 2 iterations"), "{msg}");
+}
+
+#[tokio::test]
+async fn a_when_block_in_a_repeat_is_decided_again_each_round() {
+    let driver = ScriptDriver::new(vec![node("b", "Banner", 0)]);
+    let mut close = step(tap("Banner"));
+    close.modifiers.when_flows = vec![(1, shown("Banner").unwrap())];
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    // A decision left from before the loop must not carry into it.
+    ex.when_decided.insert(1, false);
+    let r = ex
+        .execute_step(&repeat(Some(2), None, vec![close]), "d", "app", 0)
+        .await
+        .unwrap();
+    assert_eq!(r.status, StepStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(*driver.taps.lock().unwrap(), ["Banner", "Banner"]);
+}
+
 fn visible(text: &str) -> Action {
     Action::AssertVisible {
         selector: Selector::Text(text.into()),

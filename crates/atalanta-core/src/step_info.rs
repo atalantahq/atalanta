@@ -108,6 +108,7 @@ pub(crate) fn action_name(action: &Action) -> String {
         Action::Goto { url } => format!("goto({url})"),
         Action::GoBack => "goBack".to_string(),
         Action::Refresh => "refresh".to_string(),
+        Action::Repeat { .. } => "repeat".to_string(),
         Action::Natural { intent, kind, .. } => {
             let verb = match kind {
                 atalanta_common::NaturalKind::Act => "do",

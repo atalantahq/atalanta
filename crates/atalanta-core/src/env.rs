@@ -809,6 +809,14 @@ fn interpolate_action(
                 interpolate_selector(sel, f)?;
             }
         }
+        Action::Repeat { while_, steps, .. } => {
+            if let Some(cond) = while_ {
+                interpolate_condition(cond, f)?;
+            }
+            for step in steps {
+                interpolate_step_strings(step, f)?;
+            }
+        }
     }
     Ok(())
 }

@@ -33,6 +33,10 @@ use screenshot::in_ci_env;
 
 /// How long an `exec` step may run without its own `timeoutMs`.
 const EXEC_TIMEOUT_MS: u64 = 60_000;
+/// A `repeat:` step's budget when it sets no `timeoutMs`.
+const REPEAT_TIMEOUT_MS: u64 = 300_000;
+/// Most rounds a `repeat: { while }` without `times` may run.
+const REPEAT_MAX_ITERATIONS: u32 = 100;
 /// How long a `when:` or `while:` looks for its element before it decides.
 const WHEN_WAIT_MS: u64 = 1_000;
 /// `drag`: the hold before moving (past the platforms' long-press time,
@@ -1608,9 +1612,121 @@ impl<'a> TestExecutor<'a> {
                     .saturating_add(5_000);
                 ms = ms.max(all);
             }
+            // The loop's own budget runs out first and says so.
+            Action::Repeat { steps, .. } => {
+                let body = steps
+                    .iter()
+                    .map(|s| self.step_deadline(s))
+                    .max()
+                    .unwrap_or_default();
+                ms = step
+                    .timeout_ms
+                    .unwrap_or(REPEAT_TIMEOUT_MS)
+                    .saturating_add(body.as_millis() as u64);
+            }
             _ => {}
         }
         Duration::from_millis(ms)
+    }
+
+    /// `repeat:` (Maestro's): the body `times` times, or while `while_`
+    /// holds, or both, whichever ends first, within the step's budget. Body
+    /// steps run as steps of their own, but report only through this one.
+    pub(super) async fn run_repeat(
+        &mut self,
+        times: Option<u32>,
+        while_: Option<&Condition>,
+        steps: &[Step],
+        device_id: &str,
+        app_id: &str,
+    ) -> Result<()> {
+        let index = self.current_step;
+        let budget = self.step_timeout_ms.unwrap_or(REPEAT_TIMEOUT_MS);
+        let start = Instant::now();
+        let blocks: Vec<u32> = steps
+            .iter()
+            .flat_map(|s| s.modifiers.when_flows.iter().map(|(b, _)| *b))
+            .collect();
+        let mut round = 0;
+        loop {
+            if times.is_some_and(|t| round >= t) {
+                return Ok(());
+            }
+            if let Some(cond) = while_ {
+                if !self.condition_holds(device_id, cond).await? {
+                    return Ok(());
+                }
+                if times.is_none() && round >= REPEAT_MAX_ITERATIONS {
+                    return Err(AtalantaError::StepFailed {
+                        kind: atalanta_common::ErrorKind::AssertionFailed,
+                        crashed: false,
+                        message: format!(
+                            "the while condition ({cond}) still held after \
+                             {REPEAT_MAX_ITERATIONS} iterations; add times: N to stop there \
+                             without failing"
+                        ),
+                    });
+                }
+            }
+            if start.elapsed() >= Duration::from_millis(budget) {
+                return Err(AtalantaError::StepFailed {
+                    kind: atalanta_common::ErrorKind::Timeout,
+                    crashed: false,
+                    message: format!(
+                        "its {budget} ms ran out after {round} iterations \
+                         (raise timeoutMs on the repeat step)"
+                    ),
+                });
+            }
+            round += 1;
+            self.when_decided.retain(|b, _| !blocks.contains(b));
+            let mut abandoned: Vec<u32> = Vec::new();
+            for (k, body) in steps.iter().enumerate() {
+                if body
+                    .modifiers
+                    .optional_flows
+                    .iter()
+                    .any(|(b, _)| abandoned.contains(b))
+                {
+                    continue;
+                }
+                let deadline = self.step_deadline(body);
+                let run = Box::pin(self.execute_step(body, device_id, app_id, index));
+                let failure = match tokio::time::timeout(deadline, run).await {
+                    Ok(Ok(r)) if r.status != StepStatus::Failed => continue,
+                    Ok(Ok(r)) => AtalantaError::StepFailed {
+                        kind: atalanta_common::ErrorKind::AssertionFailed,
+                        crashed: false,
+                        message: r.error_message.unwrap_or_default(),
+                    },
+                    Ok(Err(e)) => e,
+                    Err(_) => {
+                        self.restore_step_overrides();
+                        AtalantaError::StepFailed {
+                            kind: atalanta_common::ErrorKind::Timeout,
+                            crashed: false,
+                            message: format!("timed out after {} ms", deadline.as_millis()),
+                        }
+                    }
+                };
+                let name = action_name(&body.action);
+                if body.modifiers.optional {
+                    self.warnings
+                        .push(format!("optional step {name} in repeat failed: {failure}"));
+                } else if let Some((b, flow)) = body.modifiers.optional_flows.last() {
+                    self.warnings.push(format!(
+                        "optional flow {flow} in repeat stopped at {name}: {failure}"
+                    ));
+                    abandoned.push(*b);
+                } else {
+                    return Err(AtalantaError::StepFailed {
+                        kind: failure.kind(),
+                        crashed: matches!(failure, AtalantaError::AppCrashed { .. }),
+                        message: format!("iteration {round}, step {} ({name}): {failure}", k + 1),
+                    });
+                }
+            }
+        }
     }
 
     /// How long element waits and assertions may take: the step's

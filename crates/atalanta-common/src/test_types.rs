@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::{Action, Platform, Selector};
 
 /// A single step in a test or flow.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub action: Action,
     #[serde(default)]

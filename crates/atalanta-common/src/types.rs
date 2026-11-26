@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::test_types::{Condition, Step};
+
 /// A selector used to find UI elements on the screen.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -806,6 +808,14 @@ pub enum Action {
         /// Set by env interpolation.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         intent_template: Option<String>,
+    },
+    /// Run `steps` `times` times, or while `while_` holds, or both (whichever
+    /// ends first). The executor runs it; no driver is involved.
+    Repeat {
+        times: Option<u32>,
+        #[serde(rename = "while")]
+        while_: Option<Condition>,
+        steps: Vec<Step>,
     },
 }
 

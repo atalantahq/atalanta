@@ -533,6 +533,7 @@ pub const ACTION_KEYS: &[&str] = &[
     "openLink",
     "goBack",
     "refresh",
+    "repeat",
     "http",
     "exec",
     "do",
@@ -1035,6 +1036,30 @@ where
             };
             Ok(Action::RunFlow { flow_id, env })
         }
+        "repeat" => {
+            let v: RepeatDsl = map.next_value()?;
+            let while_ = v
+                .while_
+                .map(|c| c.into_condition("while"))
+                .transpose()
+                .map_err(de::Error::custom)?;
+            if v.times.is_none() && while_.is_none() {
+                return Err(de::Error::custom("repeat needs `times`, `while` or both"));
+            }
+            if let Some(t) = v.times.filter(|t| !(1..=1000).contains(t)) {
+                return Err(de::Error::custom(format!(
+                    "repeat.times is 1 to 1000, got {t}"
+                )));
+            }
+            if v.steps.is_empty() {
+                return Err(de::Error::custom("repeat needs `steps` to run"));
+            }
+            Ok(Action::Repeat {
+                times: v.times,
+                while_,
+                steps: v.steps.into_iter().map(|s| s.into_step(None)).collect(),
+            })
+        }
         "tapXY" => {
             let v: TapXYDsl = map.next_value()?;
             Ok(Action::TapXY { x: v.x, y: v.y })
@@ -1196,6 +1221,17 @@ impl ConditionDsl {
         }
         Ok(cond)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RepeatDsl {
+    #[serde(default)]
+    times: Option<u32>,
+    #[serde(default, rename = "while")]
+    while_: Option<ConditionDsl>,
+    #[serde(default)]
+    steps: Vec<DslStep>,
 }
 
 /// A selector written as the DSL's flat map (`{ role: button, name: Pay,
@@ -3084,5 +3120,157 @@ tests:
         assert!(matches!(a, atalanta_common::Action::HideKeyboard));
         let a = one_step("hideKeyboard: {}").unwrap();
         assert!(matches!(a, atalanta_common::Action::HideKeyboard));
+    }
+
+    #[test]
+    fn repeat_times_only_parses() {
+        let s = one_full_step("repeat: { times: 3, steps: [ tap: { text: Buy } ] }").unwrap();
+        match s.action {
+            Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => {
+                assert_eq!(times, Some(3));
+                assert!(while_.is_none());
+                assert_eq!(steps.len(), 1);
+                match &steps[0].action {
+                    Action::Tap { .. } => {}
+                    other => panic!("expected Tap, got {other:?}"),
+                }
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repeat_while_only_parses() {
+        let s = one_full_step(
+            "repeat: { while: { visible: { text: Buy } }, steps: [ tap: { text: Buy } ] }",
+        )
+        .unwrap();
+        match s.action {
+            Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => {
+                assert!(times.is_none());
+                assert!(while_.is_some());
+                assert_eq!(steps.len(), 1);
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repeat_times_and_while_both_parse() {
+        let s = one_full_step("repeat: { times: 5, while: { visible: { text: Buy } }, steps: [ tap: { text: Buy } ] }").unwrap();
+        match s.action {
+            Action::Repeat { times, while_, .. } => {
+                assert_eq!(times, Some(5));
+                assert!(while_.is_some());
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repeat_nests_inside_repeat() {
+        let s = one_full_step(
+            "repeat: { times: 2, steps: [ repeat: { times: 3, steps: [ tap: { text: Buy } ] } ] }",
+        )
+        .unwrap();
+        match s.action {
+            Action::Repeat { times, steps, .. } => {
+                assert_eq!(times, Some(2));
+                assert_eq!(steps.len(), 1);
+                match &steps[0].action {
+                    Action::Repeat {
+                        times: inner_times, ..
+                    } => {
+                        assert_eq!(*inner_times, Some(3));
+                    }
+                    other => panic!("expected inner Repeat, got {other:?}"),
+                }
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repeat_multiline_times_only_parses() {
+        let s = one_full_step(
+            "repeat:\n          times: 3\n          steps:\n            - tap: { text: Buy }\n",
+        )
+        .unwrap();
+        match s.action {
+            Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => {
+                assert_eq!(times, Some(3));
+                assert!(while_.is_none());
+                assert_eq!(steps.len(), 1);
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repeat_rejects_neither_times_nor_while() {
+        let err = one_full_step("repeat: { steps: [ tap: { text: Buy } ] }").unwrap_err();
+        assert!(err.contains("needs `times`, `while` or both"), "{err}");
+    }
+
+    #[test]
+    fn repeat_rejects_times_zero() {
+        let err = one_full_step("repeat: { times: 0, steps: [ tap: { text: Buy } ] }").unwrap_err();
+        assert!(err.contains("times is 1 to 1000"), "{err}");
+    }
+
+    #[test]
+    fn repeat_rejects_times_over_thousand() {
+        let err =
+            one_full_step("repeat: { times: 1001, steps: [ tap: { text: Buy } ] }").unwrap_err();
+        assert!(err.contains("times is 1 to 1000"), "{err}");
+    }
+
+    #[test]
+    fn repeat_rejects_empty_steps() {
+        let err = one_full_step("repeat: { times: 2, steps: [] }").unwrap_err();
+        assert!(err.contains("needs `steps` to run"), "{err}");
+    }
+
+    #[test]
+    fn repeat_rejects_missing_steps() {
+        let err = one_full_step("repeat: { times: 2 }").unwrap_err();
+        assert!(err.contains("needs `steps` to run"), "{err}");
+    }
+
+    #[test]
+    fn repeat_rejects_unknown_key() {
+        let err = one_full_step("repeat: { times: 2, bogus: 1, steps: [ tap: { text: Buy } ] }")
+            .unwrap_err();
+        assert!(err.contains("unknown field"), "{err}");
+    }
+
+    #[test]
+    fn repeat_tap_while_visible_parses() {
+        let s = one_full_step("repeat: { times: 3, while: { visible: { text: Buy } }, steps: [ tap: { text: Buy } ] }").unwrap();
+        match s.action {
+            Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => {
+                assert_eq!(times, Some(3));
+                assert!(while_.is_some());
+                assert_eq!(steps.len(), 1);
+                assert!(matches!(steps[0].action, Action::Tap { .. }));
+            }
+            other => panic!("expected Repeat, got {other:?}"),
+        }
     }
 }

@@ -315,6 +315,16 @@ Web only: reload the page.
 
 Argument: nothing or map.
 
+### `repeat`
+
+Run `steps` `times` times (1 to 1000), or while the `while` condition holds (checked before each round; still true after 100 rounds fails), or both: whichever ends first. `timeoutMs` is the whole loop's budget (default 300000). All platforms.
+
+Argument: map: `steps`, `times`?, `while`?.
+
+- `steps` (list of step)
+- `times` (integer ≥ 1)
+- `while` (map: `notVisible`?, `platform`?, `visible`?) - Run the steps again while this holds (checked before each round)
+
 ### `http`
 
 Send an HTTP request; check `expect` (status, headers, JSONPath values, body, `maxMs`) and `capture` values as `${NAME}` for later steps. Needs no device.

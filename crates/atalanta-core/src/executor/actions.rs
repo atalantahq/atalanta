@@ -32,6 +32,7 @@ impl<'a> TestExecutor<'a> {
                 | Action::Http(_)
                 | Action::Exec(_)
                 | Action::HideKeyboard
+                | Action::Repeat { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -966,6 +967,14 @@ impl<'a> TestExecutor<'a> {
             Action::Goto { url } => self.driver.navigate(device_id, url).await,
             Action::GoBack => self.driver.go_back(device_id).await,
             Action::Refresh => self.driver.refresh_page(device_id).await,
+            Action::Repeat {
+                times,
+                while_,
+                steps,
+            } => {
+                self.run_repeat(*times, while_.as_ref(), steps, device_id, app_id)
+                    .await
+            }
             // Natural steps are resolved to a concrete action before execute_action
             // is reached; seeing one here means resolution was skipped.
             Action::Natural { .. } => Err(AtalantaError::Internal(anyhow::anyhow!(
