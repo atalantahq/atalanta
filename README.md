@@ -19,7 +19,7 @@ Atalanta runs test suites on Android emulators, iOS simulators and Chrome. It is
   <sub>A real run on an iOS 26 simulator. The phone is the video Atalanta recorded of the test.</sub>
 </p>
 
-The latest release is [0.2.0](https://github.com/atalantahq/atalanta/releases/latest). [docs/STATUS.md](docs/STATUS.md) lists what has been verified, and on which devices.
+The latest release is [0.2.1](https://github.com/atalantahq/atalanta/releases/latest). [docs/STATUS.md](docs/STATUS.md) lists what has been verified, and on which devices.
 
 ## What it does
 
@@ -36,8 +36,8 @@ The latest release is [0.2.0](https://github.com/atalantahq/atalanta/releases/la
 
 | Platform | Driven with | Requires | Verified on |
 |---|---|---|---|
-| Android | adb and Atalanta's on-device UI server | Android SDK platform-tools | 100+ devices (emulators API 33–34; physical phones and tablets through Android 14) |
-| iOS | WebDriverAgent or Atalanta's own XCUITest runner | macOS with Xcode | iOS 26 simulators; multiple iPhones (12 and later) |
+| Android | adb and Atalanta's on-device UI server | Android SDK platform-tools | Emulators (API 33–34); one Android 14 tablet |
+| iOS | WebDriverAgent or Atalanta's own XCUITest runner | macOS with Xcode | iOS 26 simulators; one iPhone 12 |
 | Web | Chrome DevTools Protocol | Chrome or Chromium | Headless Chrome on macOS and Linux |
 | API | HTTP | Nothing | |
 
@@ -147,7 +147,7 @@ Atalanta's YAML takes ideas from Maestro, so moving over is short: `atalanta mig
 
 ## Limits
 
-- Pre-1.0: minor releases can change behaviour. Tested on 100+ real Android devices and multiple iPhones; [STATUS.md](docs/STATUS.md) lists specifics.
+- Pre-1.0: minor releases can change behaviour. Tested on emulators, simulators, one Android tablet and one iPhone 12; [STATUS.md](docs/STATUS.md) lists specifics.
 - Windows is not supported. WSL2 works as Linux.
 - Web tests run on Chrome and Chromium; Firefox (`web.browser: firefox`) is new and partial.
 
