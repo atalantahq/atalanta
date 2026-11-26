@@ -42,6 +42,8 @@ Each feature has one of four states:
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
 | `validate`, `doctor`, `init` | Verified | — |
+| `init` with no device or no app in front: a menu offering the web example | Host tests (scripted input and a fake adb); the web command itself run on headless Chrome | The menu in a real terminal |
+| `doctor` hints for the iOS Team ID and for Command Line Tools without Xcode | Host tests with fake tools | A real iPhone |
 
 ### Android
 
