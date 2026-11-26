@@ -296,8 +296,9 @@ async fn checks_for(ctx: &Ctx) -> AreaResult {
     }
 
     out.push(runner(ctx, &dev, &xcode_build));
-    let (devicectl, real) = timed_devicectl(ctx, &xcrun).await;
+    let (devicectl, real, devices) = timed_devicectl(ctx, &xcrun).await;
     out.push(devicectl);
+    out.extend(devices);
     out.push(signing(ctx, real));
     (out, !booted.is_empty() || real > 0)
 }
@@ -368,9 +369,10 @@ fn runner(ctx: &Ctx, dev: &Path, xcode_build: &str) -> Check {
 }
 
 /// devicectl: is it there, and which real devices are paired. Returns the
-/// number of real devices.
-async fn timed_devicectl(ctx: &Ctx, xcrun: &Path) -> (Check, usize) {
+/// number of real devices, and a check of each one.
+async fn timed_devicectl(ctx: &Ctx, xcrun: &Path) -> (Check, usize, Vec<Check>) {
     let mut real = 0;
+    let mut per_device = Vec::new();
     let c = timed(|| async {
         let env = ctx.env();
         let found = env.run(xcrun, &["--find", "devicectl"], ctx.opts.timeout).await;
@@ -381,9 +383,12 @@ async fn timed_devicectl(ctx: &Ctx, xcrun: &Path) -> (Check, usize) {
                 "devicectl not found (Xcode 15 or newer drives real iPhones)",
             );
         }
+        // One file per call: checks run concurrently in one process (tests, MCP).
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let tmp = std::env::temp_dir().join(format!(
-            "atalanta-doctor-devicectl-{}.json",
-            std::process::id()
+            "atalanta-doctor-devicectl-{}-{}.json",
+            std::process::id(),
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         let tmp_s = tmp.to_string_lossy().into_owned();
         let ran = env
@@ -419,8 +424,9 @@ async fn timed_devicectl(ctx: &Ctx, xcrun: &Path) -> (Check, usize) {
             .with_detail("CoreDevice can take 10-20 s after a boot; real iPhones may be missed until it answers")
             .with_fix(Fix::guidance("run `xcrun devicectl list devices` once, then `atalanta doctor` again"));
         }
+        let json = json.and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok());
+        per_device = json.as_ref().map(device_checks).unwrap_or_default();
         let devices = json
-            .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok())
             .map(|v| atalanta_ios::devicectl::parse_devices(&v))
             .unwrap_or_default();
         // Only connected, developer-mode devices need signing now.
@@ -457,7 +463,65 @@ async fn timed_devicectl(ctx: &Ctx, xcrun: &Path) -> (Check, usize) {
         }
     })
     .await;
-    (c, real)
+    (c, real, per_device)
+}
+
+/// One check per real iPhone devicectl lists: Developer Mode, and whether it
+/// is reached over USB or over Wi-Fi only.
+fn device_checks(v: &serde_json::Value) -> Vec<Check> {
+    let Some(list) = v.pointer("/result/devices").and_then(|d| d.as_array()) else {
+        return Vec::new();
+    };
+    let at =
+        |d: &serde_json::Value, p: &str| d.pointer(p).and_then(|v| v.as_str()).map(String::from);
+    list.iter()
+        .filter(|d| {
+            at(d, "/hardwareProperties/reality").as_deref() == Some("physical")
+                && at(d, "/hardwareProperties/platform").as_deref() == Some("iOS")
+        })
+        .map(|d| {
+            let head = format!(
+                "{} ({})",
+                at(d, "/deviceProperties/name").unwrap_or_default(),
+                at(d, "/hardwareProperties/udid").unwrap_or_default()
+            );
+            let dev_mode = at(d, "/deviceProperties/developerModeStatus");
+            let transport = at(d, "/connectionProperties/transportType");
+            let mut detail = vec![format!(
+                "Developer Mode: {}",
+                dev_mode.as_deref().unwrap_or("unknown")
+            )];
+            detail.push(
+                "If a run stops with \"Timed out while enabling automation mode\": on the iPhone \
+                 turn on Settings > Developer > Enable UI Automation, and keep it unlocked"
+                    .into(),
+            );
+            let check = if dev_mode.as_deref() == Some("disabled") {
+                Check::fail("ios.device", A, format!("{head}: Developer Mode is off"))
+                    .with_fix(Fix::guidance(
+                    "on the iPhone: Settings > Privacy & Security > Developer Mode, turn it on \
+                         and restart the phone",
+                ))
+            } else {
+                match transport.as_deref() {
+                    Some("wired") => Check::ok("ios.device", A, format!("{head}: over USB")),
+                    Some(_) => Check::warn(
+                        "ios.device",
+                        A,
+                        format!("{head}: paired over Wi-Fi only"),
+                    )
+                    .with_fix(Fix::guidance(
+                        "connect a USB cable; over Wi-Fi a run needs ios.allowWifiRunner: true, \
+                             ios.runner: atalanta and an ios.runnerToken, and reaches the runner \
+                             through the CoreDevice tunnel",
+                    )),
+                    None => Check::warn("ios.device", A, format!("{head}: paired, not connected"))
+                        .with_fix(Fix::guidance("connect it with a USB cable and unlock it")),
+                }
+            };
+            check.with_detail(detail.join("\n"))
+        })
+        .collect()
 }
 
 fn signing(ctx: &Ctx, real: usize) -> Check {
@@ -686,6 +750,12 @@ esac",
             dc.summary, "1 real device paired, 1 connected and ready",
             "{dc:?}"
         );
+        let dev = get("ios.device");
+        assert_eq!(dev.status, Status::Ok, "{dev:?}");
+        assert_eq!(
+            dev.summary,
+            "Beth's iPhone (00008101-0004581134D2001E): over USB"
+        );
         let signing = get("ios.signing");
         assert_eq!(signing.status, Status::Warn);
         let crate::FixKind::Guidance(how) = signing.fix.unwrap().kind else {
@@ -703,6 +773,60 @@ esac",
         let dc = checks.iter().find(|c| c.id == "ios.devicectl").unwrap();
         assert_eq!(dc.status, Status::Warn, "{dc:?}");
         assert!(dc.summary.contains("failed"), "{dc:?}");
+    }
+
+    #[test]
+    fn each_real_iphone_gets_developer_mode_and_transport_checked() {
+        let dev = |udid: &str, mode: Option<&str>, transport: Option<&str>| {
+            let mut d = serde_json::json!({
+                "hardwareProperties": { "udid": udid, "platform": "iOS", "reality": "physical" },
+                "deviceProperties": { "name": "P" },
+                "connectionProperties": { "pairingState": "paired" }
+            });
+            if let Some(m) = mode {
+                d["deviceProperties"]["developerModeStatus"] = m.into();
+            }
+            if let Some(t) = transport {
+                d["connectionProperties"]["transportType"] = t.into();
+            }
+            d
+        };
+        let sim = serde_json::json!({ "hardwareProperties": { "udid": "S", "platform": "iOS", "reality": "virtual" } });
+        let v = serde_json::json!({ "result": { "devices": [
+            dev("A", Some("enabled"), Some("wired")),
+            dev("B", Some("disabled"), Some("wired")),
+            dev("C", Some("enabled"), Some("localNetwork")),
+            dev("D", None, Some("wired")),
+            dev("E", Some("enabled"), None),
+            sim,
+        ] } });
+        let c = device_checks(&v);
+        let st: Vec<_> = c.iter().map(|c| (c.id.as_str(), c.status)).collect();
+        assert_eq!(
+            st,
+            [
+                ("ios.device", Status::Ok),
+                ("ios.device", Status::Fail),
+                ("ios.device", Status::Warn),
+                ("ios.device", Status::Ok),
+                ("ios.device", Status::Warn),
+            ]
+        );
+        let fix = |i: usize| format!("{:?}", c[i].fix.as_ref().unwrap().kind);
+        assert!(fix(1).contains("Developer Mode"), "{}", fix(1));
+        assert!(c[2].summary.contains("Wi-Fi only"), "{:?}", c[2]);
+        assert!(fix(2).contains("ios.allowWifiRunner"), "{}", fix(2));
+        assert!(c[3]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("Developer Mode: unknown"));
+        assert!(c[0]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("Enable UI Automation"));
+        assert!(device_checks(&serde_json::json!({})).is_empty());
     }
 
     #[test]
