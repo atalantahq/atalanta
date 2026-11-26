@@ -45,6 +45,8 @@ pub struct Node {
     /// The solid colour the element is drawn in on screenshots (white
     /// otherwise).
     pub color: Option<[u8; 3]>,
+    /// A password field (`Element::obscured`).
+    pub obscured: bool,
 }
 
 impl Node {
@@ -58,6 +60,7 @@ impl Node {
             checked: None,
             hint: None,
             color: None,
+            obscured: false,
         }
     }
 
@@ -72,6 +75,7 @@ impl Node {
             checked: None,
             hint: Some(hint.into()),
             color: None,
+            obscured: false,
         }
     }
 
@@ -114,6 +118,12 @@ impl Node {
 
     pub fn disabled(mut self) -> Self {
         self.enabled = false;
+        self
+    }
+
+    /// A password field: its text is masked.
+    pub fn obscured(mut self) -> Self {
+        self.obscured = true;
         self
     }
 }
@@ -350,6 +360,7 @@ impl FakeApp {
                 },
                 enabled: n.enabled,
                 visible: true,
+                obscured: n.obscured,
                 checked,
                 hint: n.hint.clone(),
                 focused: Some(!n.id.is_empty() && st.focused.as_deref() == Some(n.id.as_str())),

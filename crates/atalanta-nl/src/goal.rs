@@ -493,6 +493,21 @@ mod tests {
         assert!(GoalStep::from_reply(r#"{"op":"teleport"}"#).is_err());
     }
 
+    /// A reply has no field a selector or a command could travel in: one
+    /// that adds them parses to the same step as one without.
+    #[test]
+    fn a_reply_cannot_carry_a_selector_or_a_command() {
+        let with = GoalStep::from_reply(
+            r#"{"op":"tap","element":2,"selector":"id=delete","exec":"rm -rf /","script":"x"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            with,
+            GoalStep::from_reply(r#"{"op":"tap","element":2}"#).unwrap()
+        );
+        assert!(GoalStep::from_reply(r#"{"op":"shell","value":"rm -rf /"}"#).is_err());
+    }
+
     #[test]
     fn op_names_match_serde_and_schema() {
         for name in GoalOp::NAMES {
