@@ -28,6 +28,7 @@
 //   POST /session/:id/element(s)         not supported: empty / no such element
 //   GET  /wda/screen                     statusBarSize (SpringBoard's status bar)
 //   POST /session/:id/atalanta/hitTest   { x, y } → what is drawn there (D-38, private API)
+//   POST /session/:id/atalanta/pickerWheel { x, y, value } → the wheel at (x, y) turned to value
 //
 // Any XCTest issue an action records (typeText with nothing focused, a tap
 // that can't be synthesised, a launch that fails) turns that request's
@@ -368,6 +369,30 @@ final class Router {
                 return .error(400, "invalid argument", "x and y are required numbers")
             }
             return .ok(HitTest.at(CGPoint(x: x, y: y), app: activeApp(), springboard: springboard))
+        case ("POST", "atalanta/pickerWheel"):
+            guard let x = Self.number(req.json["x"]), let y = Self.number(req.json["y"]),
+                  let value = req.json["value"] as? String else {
+                return .error(400, "invalid argument", "x, y and value are required")
+            }
+            let point = CGPoint(x: x, y: y)
+            // Each frame read is a snapshot: read each wheel's once.
+            let wheels = activeApp().pickerWheels.allElementsBoundByIndex.map { w -> (XCUIElement, CGFloat) in
+                let f = w.frame
+                return (w, f.contains(point) ? 0 : hypot(f.midX - point.x, f.midY - point.y))
+            }
+            guard let wheel = wheels.min(by: { $0.1 < $1.1 })?.0 else {
+                return .error(404, "no such element", "no picker wheel on screen")
+            }
+            // XCTest records an issue (a 500) when it can't reach the value.
+            // The wheel reads as no value while it turns.
+            wheel.adjust(toPickerWheelValue: value)
+            let deadline = Date().addingTimeInterval(1)
+            var now = wheel.value as? String ?? ""
+            while now.isEmpty && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                now = wheel.value as? String ?? ""
+            }
+            return .ok(now)
         case ("POST", "elements"):
             return .ok([Any]())
         case ("POST", "element"):
@@ -441,10 +466,14 @@ final class Router {
         // A stroke (swipe or scroll): it used to keep only the last point and
         // tap there, so every swipe and scroll through /actions was a tap.
         if let start = downAt, downXY != nil, moved > 10 {
-            let velocity = moveSecs > 0 ? max(200, moved / moveSecs) : 1_500
             // Ending slowly (Atalanta's scroll stroke) = hold before lifting,
             // so the content stops where the finger does; a swipe flings.
-            let hold = (firstSpeed > 0 && lastSpeed < firstSpeed / 3) ? 0.1 : 0
+            // XCTest's drag keeps its momentum through the hold when the drag
+            // itself is fast: a scroll moved 18 rows (WebDriverAgent: 7) and
+            // scrollUntilVisible skipped the rows in between.
+            let scroll = firstSpeed > 0 && lastSpeed < firstSpeed / 3
+            let hold = scroll ? 0.1 : 0
+            let velocity = scroll ? 400 : (moveSecs > 0 ? max(200, moved / moveSecs) : 1_500)
             start.press(forDuration: 0.05,
                         thenDragTo: target,
                         withVelocity: XCUIGestureVelocity(velocity),

@@ -167,6 +167,22 @@ impl Devicectl {
         listed.map(|v| parse_devices(&v))
     }
 
+    /// The phone's address in its CoreDevice tunnel, for a phone paired
+    /// over Wi-Fi that usbmuxd doesn't list. Asking for the details brings
+    /// the tunnel up, which CoreDevice otherwise only does on demand.
+    pub async fn tunnel_address(&self, udid: &str) -> Option<std::net::Ipv6Addr> {
+        let v = self
+            .run_json(
+                udid,
+                &["device", "info", "details", "--device", udid],
+                Duration::from_secs(30),
+                true,
+            )
+            .await
+            .ok()?;
+        parse_tunnel(&v)
+    }
+
     pub async fn install(&self, udid: &str, app_path: &str) -> Result<()> {
         let app_path = positional_path(app_path);
         self.run_json(
@@ -342,6 +358,17 @@ fn positional_path(path: &str) -> String {
     }
 }
 
+/// The tunnel address in `devicectl device info details` JSON, when the
+/// tunnel is up and the address is a unique local one.
+pub fn parse_tunnel(v: &serde_json::Value) -> Option<std::net::Ipv6Addr> {
+    let c = v.get("result")?.get("connectionProperties")?;
+    if c.get("tunnelState")?.as_str()? != "connected" {
+        return None;
+    }
+    let ip: std::net::Ipv6Addr = c.get("tunnelIPAddress")?.as_str()?.parse().ok()?;
+    crate::usbmux::is_tunnel_address(ip).then_some(ip)
+}
+
 /// Real devices from `devicectl list devices` JSON.
 pub fn parse_devices(v: &serde_json::Value) -> Vec<DeviceInfo> {
     let Some(list) = v.pointer("/result/devices").and_then(|d| d.as_array()) else {
@@ -423,6 +450,26 @@ fn parse_app_stamp(v: &serde_json::Value, bundle_id: &str) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_connected_tunnel_gives_its_unique_local_address_only() {
+        let details = |state: &str, ip: &str| {
+            json!({ "result": { "connectionProperties": {
+                "transportType": "localNetwork", "tunnelState": state, "tunnelIPAddress": ip
+            } } })
+        };
+        assert_eq!(
+            parse_tunnel(&details("connected", "fde6:6cc6:e899::1")),
+            Some("fde6:6cc6:e899::1".parse().unwrap())
+        );
+        assert_eq!(
+            parse_tunnel(&details("disconnected", "fde6:6cc6:e899::1")),
+            None
+        );
+        assert_eq!(parse_tunnel(&details("connected", "2001:db8::1")), None);
+        assert_eq!(parse_tunnel(&details("connected", "10.0.0.2")), None);
+        assert_eq!(parse_tunnel(&json!({ "result": {} })), None);
+    }
 
     #[test]
     fn an_installed_app_is_stamped_with_its_url_and_versions() {

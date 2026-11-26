@@ -18,12 +18,13 @@
 //! the device, so a dead WebDriverAgent there looks alive through it
 //! (VEL-025): [`Forward::probe`] asks the device port itself.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atalanta_common::{AtalantaError, Result};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, UnixStream};
+use tokio::net::{TcpListener, TcpStream, UnixStream};
 use tokio::task::{JoinHandle, JoinSet};
 use tracing::{debug, warn};
 
@@ -62,6 +63,9 @@ pub struct Forward {
     device_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
     udid: String,
     device_port: u16,
+    /// Set for a phone reached through its CoreDevice tunnel instead of
+    /// usbmuxd ([`forward_tunnel`]): the device port at that address.
+    tunnel: Option<SocketAddr>,
 }
 
 impl Drop for Forward {
@@ -82,11 +86,19 @@ pub enum Liveness {
 }
 
 impl Forward {
+    /// Whether this forward goes over the CoreDevice tunnel (a Wi-Fi link).
+    pub fn is_tunnel(&self) -> bool {
+        self.tunnel.is_some()
+    }
+
     /// Whether the runner on the device answers, through a fresh usbmux
     /// connection to its port (as pymobiledevice3's `WdaServiceClient` and
     /// tidevice's `_is_alive` do): refused means dead; any other failure is
     /// checked once more a second later ("maybe stuck by another request").
     pub async fn probe(&self) -> Liveness {
+        if let Some(addr) = self.tunnel {
+            return probe_tunnel(addr).await;
+        }
         for attempt in 0..2 {
             let id = self.device_id.load(std::sync::atomic::Ordering::Relaxed);
             let mut answer = probe_once(&self.socket, id, self.device_port).await;
@@ -231,7 +243,93 @@ async fn forward_via(
         device_id,
         udid: udid.to_string(),
         device_port,
+        tunnel: None,
     })
+}
+
+/// Forward `127.0.0.1:local_port` to `device_port` at `ip`, the phone's
+/// address in its CoreDevice tunnel (a Wi-Fi pairing that usbmuxd doesn't
+/// list). Only a unique local IPv6 address is accepted: that is all
+/// CoreDevice hands out, and the forward must never reach another host.
+pub async fn forward_tunnel(
+    udid: &str,
+    ip: std::net::Ipv6Addr,
+    local_port: u16,
+    device_port: u16,
+) -> Result<Forward> {
+    if !is_tunnel_address(ip) {
+        return Err(AtalantaError::Config(format!(
+            "{ip} is not a CoreDevice tunnel address (fc00::/7)"
+        )));
+    }
+    let target = SocketAddr::from((ip, device_port));
+    let listener = TcpListener::bind(("127.0.0.1", local_port))
+        .await
+        .map_err(|e| AtalantaError::Config(format!("port {local_port}: {e}")))?;
+    let local_port = listener
+        .local_addr()
+        .map(|a| a.port())
+        .unwrap_or(local_port);
+    let task = tokio::spawn(async move {
+        let mut relays = JoinSet::new();
+        loop {
+            let Ok((mut local, _)) = listener.accept().await else {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            };
+            while relays.try_join_next().is_some() {}
+            relays.spawn(async move {
+                match tokio::time::timeout(deadline(), TcpStream::connect(target)).await {
+                    Ok(Ok(mut remote)) => {
+                        let _ = tokio::io::copy_bidirectional(&mut local, &mut remote).await;
+                    }
+                    other => {
+                        debug!("tunnel connect to {target} failed: {other:?}");
+                        #[allow(deprecated)]
+                        let _ = local.set_linger(Some(Duration::ZERO));
+                    }
+                }
+            });
+        }
+    });
+    debug!(udid, local_port, %target, "tunnel forward up");
+    Ok(Forward {
+        task,
+        local_port,
+        socket: socket_path(),
+        device_id: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        udid: udid.to_string(),
+        device_port,
+        tunnel: Some(target),
+    })
+}
+
+pub fn is_tunnel_address(ip: std::net::Ipv6Addr) -> bool {
+    ip.segments()[0] & 0xfe00 == 0xfc00
+}
+
+/// As [`Forward::probe`]: refused is dead; any other failure (a Wi-Fi
+/// hiccup) is checked once more a second later.
+async fn probe_tunnel(addr: SocketAddr) -> Liveness {
+    for attempt in 0..2 {
+        let ask = async {
+            let mut sock = TcpStream::connect(addr).await?;
+            sock.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .await?;
+            let mut head = [0u8; 5];
+            sock.read_exact(&mut head).await?;
+            Ok::<_, std::io::Error>(&head == b"HTTP/")
+        };
+        match tokio::time::timeout(deadline(), ask).await {
+            Ok(Ok(true)) => return Liveness::Alive,
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+                return Liveness::Dead
+            }
+            _ if attempt == 0 => tokio::time::sleep(Duration::from_secs(1)).await,
+            _ => {}
+        }
+    }
+    Liveness::Dead
 }
 
 /// usbmuxd's current number for `udid`, stored in `ids` when it changed

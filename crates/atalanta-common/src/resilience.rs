@@ -722,6 +722,10 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    fn settle_hold_ms(&self, device_id: &str) -> u64 {
+        self.inner.settle_hold_ms(device_id)
+    }
+
     async fn settle_on_device(
         &self,
         device_id: &str,

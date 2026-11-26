@@ -123,6 +123,13 @@ pub trait PlatformDriver: Send + Sync {
         self.get_hierarchy(device_id).await
     }
 
+    /// After an action changed the screen, how long from the action the
+    /// settle holds at least: a transition the tree already shows the end
+    /// of still swallows taps (iOS navigation pushes, ~0.6 s).
+    fn settle_hold_ms(&self, _device_id: &str) -> u64 {
+        0
+    }
+
     /// Wait on the device itself for the screen to settle after the last
     /// action (Android: from accessibility events, no tree polling).
     /// `None` when the driver can't; the sync engine then polls trees.

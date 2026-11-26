@@ -75,6 +75,9 @@ mod tests {
             "SnapshotDepth.fallback = Int(d)",
             // D-38: the private hit test, every selector guarded.
             "case (\"POST\", \"atalanta/hitTest\"):",
+            // Picker wheels through XCTest's own adjust.
+            "case (\"POST\", \"atalanta/pickerWheel\"):",
+            "wheel.adjust(toPickerWheelValue: value)",
             "NSSelectorFromString(\"_XCT_requestElementAtPoint:reply:\")",
             "guard proxy.responds(to: sel)",
             "guard cls.responds(to: shared)",
