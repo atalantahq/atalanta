@@ -1600,11 +1600,20 @@ fn headless_driver(
     })
 }
 
-/// Chrome over CDP, set up from the suite's `web:` section.
+/// Chrome over CDP, set up from the suite's `web:` section; Firefox over
+/// WebDriver BiDi with `web.browser: firefox`.
 fn web_driver(
     suite: &atalanta_common::TestSuite,
     parallel: Option<usize>,
 ) -> anyhow::Result<Arc<dyn PlatformDriver>> {
+    if let Some(wc) = suite
+        .config
+        .web
+        .as_ref()
+        .filter(|wc| wc.browser == Some(atalanta_common::test_types::WebBrowser::Firefox))
+    {
+        return firefox_driver(wc, parallel);
+    }
     let mut web_config = atalanta_web::WebDriverConfig {
         // `--parallel N`: N browsers, `web-0` … `web-{N-1}` (D-48).
         instances: web_instances(parallel),
@@ -1665,6 +1674,55 @@ fn web_driver(
             .unwrap_or_default(),
     );
     Ok(Arc::new(atalanta_web::WebDriver::new(web_config)))
+}
+
+/// Firefox over WebDriver BiDi. What it can't do yet is a config error,
+/// not a silent skip.
+fn firefox_driver(
+    wc: &atalanta_common::test_types::WebConfig,
+    parallel: Option<usize>,
+) -> anyhow::Result<Arc<dyn PlatformDriver>> {
+    let mut unsupported = Vec::new();
+    if !wc.mocks.is_empty() || !wc.block.is_empty() {
+        unsupported.push("web.mocks/web.block");
+    }
+    if wc.device.is_some() {
+        unsupported.push("web.device");
+    }
+    if web_instances(parallel) > 1 {
+        unsupported.push("--parallel");
+    }
+    if !unsupported.is_empty() {
+        return Err(atalanta_common::AtalantaError::Config(format!(
+            "web.browser: firefox does not support {} yet (Chromium does)",
+            unsupported.join(", ")
+        ))
+        .into());
+    }
+    let mut config = atalanta_web::firefox::FirefoxConfig {
+        start_url: wc.start_url.clone(),
+        firefox_path: wc.firefox_path.clone(),
+        extra_args: wc.extra_args.clone(),
+        ..Default::default()
+    };
+    if let Some(w) = wc.width {
+        config.width = w;
+    }
+    if let Some(h) = wc.height {
+        config.height = h;
+    }
+    if let Some(hl) = wc.headless {
+        config.headless = hl;
+    }
+    println!(
+        "{} Driver: {} ({}x{}, headless={})",
+        "=>".cyan().bold(),
+        "firefox-bidi".yellow(),
+        config.width,
+        config.height,
+        config.headless,
+    );
+    Ok(Arc::new(atalanta_web::firefox::FirefoxDriver::new(config)))
 }
 
 /// `raw_driver` in the resilience layer: automatic retries on transient

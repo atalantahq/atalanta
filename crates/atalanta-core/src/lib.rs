@@ -13,6 +13,7 @@ pub mod dialog_handler;
 pub mod env;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod executor;
+pub mod experimental;
 pub mod healing;
 pub mod impact;
 #[cfg(not(target_arch = "wasm32"))]
