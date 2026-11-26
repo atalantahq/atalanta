@@ -13,19 +13,6 @@ Every platform implements `PlatformDriver` (`crates/atalanta-common/src/traits.r
 
 Every driver is wrapped in `ResilientDriver` (`resilience.rs`). It adds retries for transient errors and a circuit breaker per device.
 
-## Verification status
-
-Most verification is on emulators, simulators and headless Chrome. Two real devices have been used, each for a narrow set of checks. What has been run, and where:
-
-| Platform | Run against | Not run |
-|---|---|---|
-| Android | Android emulators (API 33 and 34); one SUNMI tablet (Android 14), the Settings app only (2026-11-08 and 2026-11-21); the host tests use a fake adb | Any other real device; any app other than Settings on hardware |
-| iOS | iOS 26 simulators, Xcode 26.0.1 (2026-10-25); one wired iPhone 12, iOS 26.5.2 (2026-11-21 and 2026-11-22: Settings, the `launchApp` arguments test app and the trust gates); the host tests use fake WDA, devicectl and usbmuxd | On a real device: the Wi-Fi runner, the crash watcher, AtalantaRunner and `ios.verifyTap`. Any iPad |
-| Web | Real headless Chrome on macOS, and on Linux in CI | Any browser other than Chrome or Chromium |
-| Headless | `flutter test` on the host | Anything on a device |
-
-Items marked *(unverified on devices)* below have never run on hardware. See [STATUS.md](STATUS.md) for the full list.
-
 ## Choosing a driver
 
 Atalanta picks the platform from the first of these that is set:
@@ -69,7 +56,7 @@ Supported: emulators and, in code, USB and remote devices. Only an emulator has 
   - **Token.** It is new each time the server starts. It is left in `/data/local/tmp/atalanta-tree.token`, readable by shell (or root) only, and the host reads it through adb.
   - **Old or impostor servers.** The host refuses servers older than 18: it asks them to `QUIT` and waits for them to go. A server that can't prove the token is reported as an app squatting on `@atalanta_tree`.
   - **Stray clients.** The first line that isn't a command closes the connection. An example is the HTTP request line from a browser's blind POST to the forwarded port. See [SECURITY.md](SECURITY.md).
-  - **Window handling (protocol 19).** `WINDOWS` names the active window, so the tap guard counts another app's window in front (freeform or desktop windowing) as a cover. Popups are dumped only from the active app's own windows (or the framework's). Windows and rotation come from the active window's display (API 30+). A request id carries the host's wait (`#<id>@<ms>`), so a resend never parks a server thread longer than the host waits. The host keeps a session in place while it reconnects or resends, and removes an `adb forward` its cancelled caller left. *(Unverified on a device.)*
+  - **Window handling (protocol 19).** The server names the active window, so the tap guard treats another app's window in front as a cover, and popups are read only from the active app's windows. *(Unverified on a device.)*
   - **Video server.** The same jar carries `com.atalanta.tree.VideoServer`, started as its own `app_process`, like scrcpy's server. Protocol 12 added `ENCODERS`, which lists the device's H.264 encoders. *(Unverified on a device.)*
     - A virtual display (Android 14+; SurfaceControl before) mirrors the screen into a MediaCodec H.264 encoder: 720p long edge, 2 Mbit/s, 30 fps at most, a key frame a second.
     - The stream uses scrcpy's 12-byte packet header, over its own `adb forward`.
@@ -94,15 +81,20 @@ Supported: emulators and, in code, USB and remote devices. Only an emulator has 
 
 ## iOS (`crates/atalanta-ios`)
 
-Supported: simulators, which carry most of the verification, and real iPhones and iPads. One wired iPhone 12 has been run; iPads and the Wi-Fi runner have not. Needs macOS, Xcode (`xcrun`, `xcodebuild`) and git for the WDA clone.
+Supported: simulators and real iPhones and iPads ([STATUS.md](STATUS.md) says which have been run). Needs macOS, Xcode (`xcrun`, `xcodebuild`) and git for the WDA clone.
 
 - **Simulators:** `xcrun simctl`. `atalanta devices up --ios N` clones a golden simulator.
 - **Automation:** WebDriverAgent over HTTP.
   - On first use Atalanta clones WDA at a pinned tag, builds it once per Xcode under `~/.atalanta/wda`, and runs one per simulator.
   - **Pinned commits:** v16.14.1 (where the simulator platform ships `lib_TestingInterop.dylib`) and v16.12.10 (otherwise). A clone of a pinned tag must be at the commit Atalanta pins: a fresh clone at another commit stops the bootstrap, a cached clone at another commit is cloned again, and a cached build is reused only when it records the pinned commit (`atalanta-wda-ref` next to the build). `ATALANTA_WDA_REF` picks another tag, unchecked.
-  - **Listening address.** On a simulator (which shares the Mac's network) WDA's HTTP server is bound to `127.0.0.1` (`USE_IP`). Its MJPEG screen stream (`MJPEG_SERVER_PORT`, WDA's port + 1100; the console's iOS mirror) ignores `USE_IP` upstream and has no authentication, so Atalanta patches `FBWebServer.m` in its clone to give the stream the same interface before building (`mjpeg-use-ip` in `atalanta-wda-ref`; a build from before the patch is rebuilt once). A WDA you start yourself, or one launched by an older Atalanta and kept with `ATALANTA_KEEP_WDA`, still serves it on every interface. On a cabled iPhone both bind the phone's loopback, which the usbmux forward reaches; `ATALANTA_IOS_DEVICE_LOOPBACK=0` binds every interface instead (WDA then has no authentication: Atalanta warns). Before 2026-10-25 binding every interface was the default.
+  - **Listening address.** On a simulator, WDA's HTTP server and its MJPEG stream (the console's iOS mirror) bind `127.0.0.1`. Upstream WDA ignores this for the stream, so Atalanta patches its clone before building.
+    - A WDA you start yourself, or one kept from an older Atalanta, still serves the stream on every interface.
+    - On a cabled iPhone both bind the phone's loopback, which the USB forward reaches. `ATALANTA_IOS_DEVICE_LOOPBACK=0` binds every interface instead, with a warning.
   - `ATALANTA_WDA_URL` uses a WDA you run yourself. `ATALANTA_KEEP_WDA=1` leaves it running between runs; the launching run records which build it ran, so a later run that reattaches knows its ref.
-  - **One runner per simulator and port.** A kept runner is adopted only by a run that asks for the same runner kind and build (and, for AtalantaRunner, has its token). Any other run stops it first (`simctl terminate`), whatever its kind, and launches its own. Before launching, Atalanta checks that nothing listens on the port: a runner of the same simulator is stopped; another process is named in a device error (exit 3), never killed. A runner that fails to come up 3 times within 2 minutes is not launched again, and the step fails with a device error naming the last failure, instead of a relaunch every few seconds (a WDA that can't bind its port aborts at once). A run takes the device's lease before it prepares the driver, so it never touches a runner on a device another Atalanta process holds.
+  - **One runner per simulator and port.** A kept runner is reused only by a run that wants the same runner kind and build; any other run stops it and launches its own.
+    - Another process on the port is named in a device error (exit 3), never killed.
+    - A runner that fails to start 3 times in 2 minutes isn't retried again; the step fails naming the last error.
+    - A run takes the device's lease first, so it never touches a runner another Atalanta process holds.
   - **Session settings**, sent after each session starts: `snapshotMaxDepth` (`ios.snapshotMaxDepth`, default 60) and `accessibilityDeadline` (`ios.accessibilityDeadlineMs`). Past the deadline WDA aborts the request with an error. The 5000 ms default goes only to a device whose WDA Atalanta built from v16.14.1 or later; an older or externally started WDA gets no deadline unless the setting is set.
   - The v16.14.1 tag for newer Xcode 26.x releases is *unverified*. The older tag was checked on Xcode 26.0.1.
 - **AtalantaRunner** (`ios.runner: atalanta` / `ATALANTA_IOS_RUNNER=atalanta`):
@@ -115,6 +107,7 @@ Supported: simulators, which carry most of the verification, and real iPhones an
   - A runner that can't start says why and stops at once (exit 3): UI Automation not enabled (Settings → Developer → Enable UI Automation, phone unlocked), Developer Mode off, an untrusted signing certificate, or a locked device. A runner that logged "Running tests..." but isn't serving 20 s later gets a warning naming UI Automation.
   - Signing needs `ATALANTA_IOS_TEAM_ID`. `atalanta signing` uses an App Store Connect API key instead of an Apple ID.
   - A Wi-Fi-only device needs `ios.allowWifiRunner` and AtalantaRunner (whose token is always on).
+  - A phone paired over Wi-Fi in Xcode that usbmuxd doesn't list (no cable, Finder's Wi-Fi sync off) is reached through its CoreDevice tunnel: `devicectl device info details` brings the tunnel up and gives the phone's address in it (a unique local IPv6 address, new for each tunnel), and the runner's port is forwarded there. It counts as Wi-Fi, so the rule above applies. *(Run on an iPhone 12, iOS 26.5, up to the runner's launch; a full suite is unverified.)*
   - These are simulator-only: `saveState`/`restoreState`, `clearState` (a device warns; use `reset: { strategy: reinstall }`), and the status-bar freeze.
 - **Taps:** a tap guard avoids taps on the keyboard and status bar (`ATALANTA_IOS_TAP_GUARD`, `ios.tapGuardStatusBar`).
   - A target in a list that a bottom bar covers (a toolbar or tab bar, such as iOS 26 Settings' floating search bar) gets its list dragged up once, slowly from the middle of the list, and the tap runs again. Outside a scrolling list it is refused as before.
@@ -125,7 +118,7 @@ Supported: simulators, which carry most of the verification, and real iPhones an
 - **WebDriverAgent ref:** a ref other than Atalanta's pinned tags (`ios.wdaRef` / `ATALANTA_WDA_REF`, which a suite's `config.settings` can set) builds with a warning: its commit is not checked.
 - **`ios.verifyTap`** (opt-in; AtalantaRunner only) *(run on an iOS 26 simulator; unverified on real iPhones)*:
   - Before each tap the runner asks XCTest's private hit test (`_XCT_requestElementAtPoint:reply:`, every selector checked with `respondsToSelector:`) what is at the point, and finds that element in the app's snapshot by its accessibility element. It sends the element's type, identifier, label, frame, snapshot path and chain from the root.
-  - The host places it in its tree by that path: the target or something inside it passes; anything else is drawn over the target and the tap fails, naming it. When XCTest's element is a container of the target, or can't be placed, the deepest node at the point decides, skipping only nodes the snapshot reports with user interaction off (not being an accessibility element or not "hittable" to XCTest does not count: a plain `UIView` dimming overlay is both and still swallows the touch).
+  - The host finds that element in its tree: the target or something inside it passes; anything else is drawn over the target, and the tap fails naming it. Views with user interaction off are skipped, but a plain dimming overlay still counts, because it still swallows the touch.
   - A point owned by SpringBoard (status bar, system alert) or another process fails, except inside a web view, whose page WebKit's WebContent process draws. When the deepest node decides and it is the bare root of another, empty window (SwiftUI keeps one after the content window on iOS 26), it is looked through. WebDriverAgent has no hit test: the frame rule alone applies, with one warning.
   - Each verified tap costs one app snapshot.
 - **Crash watcher** *(unverified on hardware)*: on a real iPhone, the app's state is polled every second after launch, on its own short-timeout connection, reading the session without waiting for the device's request lock (a slow `/source` read does not delay it); a crash makes later steps fail at once (see "Sticky crash" in [ARCHITECTURE.md](ARCHITECTURE.md)). `restoreState` and `launchApp` still run.
@@ -136,9 +129,10 @@ Supported: simulators, which carry most of the verification, and real iPhones an
 
 Supported: Chrome or Chromium on macOS, headless by default. Needs Chrome or Chromium installed. Linux is untested.
 
-- **Browser:** Chrome or Chromium only, over the DevTools protocol (`chromiumoxide`).
+- **Browser:** Chrome or Chromium over the DevTools protocol (`chromiumoxide`), or Firefox over WebDriver BiDi with `web.browser: firefox`.
   - Settings: `web.chromePath`, `headless` (default true), `width`/`height` (default 1280×800).
-  - A `BrowserProtocol` seam exists for WebDriver BiDi, but no Firefox or Safari adapter is written.
+  - **Firefox** (new, `firefox.rs` and `bidi.rs`): the same in-page library in a BiDi sandbox, and the same finding, actionability, typing and assertion code as Chrome, through the `BrowserProtocol` seam. Input goes through `input.performActions`, and screenshots through `browsingContext.captureScreenshot`. Firefox is found in `/Applications` or on `PATH`, or set with `web.firefoxPath` or `ATALANTA_FIREFOX_PATH`. Not supported yet, and refused at start-up: `web.mocks`, `web.block`, `web.device` and `--parallel`. `mockRequest` fails, there is no network wait, cross-origin frames aren't searched, file inputs can't be set, and there's no video or console capture. Run locally on Firefox 161 (macOS), not yet in CI.
+  - Safari is out of scope before 1.0.
 - **Tree:** an injected script in an isolated world returns the DOM as `Element`s, with computed ARIA roles and accessible names.
 - **Input:** `Input.dispatch*Event`. With a touch profile, taps and swipes are touch events.
   - Typing: printable ASCII goes in as real key events (`keydown`/`keypress`/`keyup`, so key listeners and search-as-you-type fire); other characters (a newline included, so it never presses Enter) and text longer than 256 characters go in with `Input.insertText`. `ATALANTA_WEB_TYPING=insert` inserts everything, the old behaviour.
@@ -187,12 +181,12 @@ Use a probe when polling the screen is not enough to tell that the app is idle. 
   - Call `AtalantaSyncProbe.start()`. It tracks run loop work, animations, URL requests, timers and `performSelector:afterDelay:` work.
   - React Native: with `framework: react_native` it also waits for JS timers (`RCTTiming`), Fabric mounts and RN loading. *Checked against fake ObjC classes only, not a real RN app.*
   - It uses port 19400 (`ATALANTA_SYNC_PORT`). Real devices reach it over usbmux.
-  - *Host type-checked only.*
+  - *Run in a real app on an iOS 26 simulator (`tests/apps/ios-testbed`); not yet on a real iPhone.*
 - **Android** `probes/android/atalanta-sync-probe`:
   - Call `AtalantaSyncProbe.start(this)`. It tracks the main looper, animations and delayed main-looper messages due within the horizon (1.5 s or `sync.maxTimerMs`; `ignoreTimerCallbacks` excludes the app's own pollers).
   - Network: add `AtalantaOkHttpInterceptor` to the app's OkHttp client, or report requests yourself.
   - React Native: with `framework: react_native` it also waits for JS timers, RN network calls, native animations and Fabric mounts. *Host-checked with fakes only.*
   - It uses port 19401 through `adb forward`.
   - Both probes speak protocol 4 (`framework` in `config` and the reply, plus `unknown`).
-  - *The Kotlin source has not been compiled in a development run, and nothing here has run on a device.*
+  - *Built and run in a real app on an API 34 emulator (`tests/apps/flutter-testbed`, `android-probe-check.sh`); not yet on a real device.*
 

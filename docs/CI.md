@@ -42,7 +42,9 @@ The Atalanta Action installs a pinned release of Atalanta on a GitHub runner and
 ```
 
 - **Install.** The Action runs its own `install.sh`, the one from the same tag, with the version given. The installer checks the archive against the release's `SHA256SUMS`, and against `sha256` when given. Nothing is fetched from `main`.
-- **Android.** The Action turns on KVM and caches the AVD and its snapshot. The cache key is made of the runner OS, API level, image target and architecture. The suite runs inside `reactivecircus/android-emulator-runner`, and its first step there records that the emulator booted. When the emulator never booted, the Action tries once more with a fresh AVD (`boot-attempts`, at most 2). If that fails too, the job exits **3**. That is an infrastructure failure, never a test failure, so a pipeline can retry 3 and treat every other code as final.
+- **Android.** The Action turns on KVM, caches the AVD and its snapshot, and runs the suite inside `reactivecircus/android-emulator-runner`.
+  - If the emulator never boots, it tries once more with a fresh AVD (`boot-attempts`, at most 2), then exits **3**.
+  - Exit 3 is always infrastructure, never a test failure, so a pipeline can retry on 3 and treat every other code as final.
 - **iOS.** `atalanta devices up --ios 1` boots a simulator and is retried `boot-attempts` times. A simulator that never boots is exit 3 too.
 - **Web.** Headless Chrome. There is nothing to boot.
 - **Results.** The results folder is uploaded as `atalanta-results-<platform>-shard-M-of-N` (or `-all`), and the job's exit code is Atalanta's.
@@ -69,12 +71,11 @@ Inputs:
 
 Sharding splits one suite across several CI jobs, each running a part of it.
 
-- `--shard M/N` (1-based) runs the Mth of N shards. `--shard-index` and `--shard-total` are the 0-based form.
+- `--shard M/N` (1-based) runs the Mth of N shards.
 - Without timing data, tests are balanced by count, with a stable hash for tie-breaks.
 - `--shard-timings FILE` balances by duration, from a history JSON or JUnit XML. Give every shard the same file, or the shards will disagree on the partition.
 - `atalanta shard-plan --total N` shows each shard's tests and the plan fingerprint without a device.
 - After the matrix, a [check job](#no-silent-passes) confirms that every shard reported.
-
 
 ## No silent passes
 
@@ -266,7 +267,9 @@ Use `--json` to feed the result to another step. The JSON output carries a `flip
 `assertScreenshot` never passes on a baseline nobody committed. A missing baseline is written and the step fails, on CI as on a laptop. A mismatch leaves `diffs/<name>-expected|actual|diff.png` and `<name>-review.json` in the artifacts folder, so upload `atalanta-results/` with `if: always()`. To review it:
 
 1. Download the artifact into `atalanta-results/` and run `atalanta baselines review`, or `atalanta baselines review --serve --baselines-dir path/to/suite/atalanta-baselines` for the page with Accept and Reject buttons (without `--baselines-dir` the page's Accept writes to the runner's recorded path, which doesn't exist here).
-2. Run `atalanta baselines accept <name|all> --baselines-dir path/to/suite/atalanta-baselines`. The record holds the runner's absolute path, so `--baselines-dir` writes into your checkout at the same `<platform>/<W>x<H>/<name>.png`. Without the flag, it writes to the recorded path. Either way the target must resolve inside that `atalanta-baselines` folder with no symlinked folder on the way, and a baseline changed after the comparison was recorded (a later run passed or re-recorded it, or it changed upstream) is skipped with a warning rather than overwritten with the older frame. "Changed" is judged by content: the review record holds the SHA-256 of the baseline the run compared against (or `absent`), and the target (with `--baselines-dir`, the file in your checkout) must still have it. Checkouts, clones and `unzip` change modification times, not content, so CI artifacts accept cleanly. Records written by an older Atalanta have no hash and fall back to comparing modification times, with a warning. A run's pass clears only the record of the baseline it passed on (same size folder and platform), not another device's record of the same file name.
+2. Run `atalanta baselines accept <name|all> --baselines-dir path/to/suite/atalanta-baselines`. The record holds the runner's path, so `--baselines-dir` points it at your checkout instead.
+   - A baseline that changed since the CI run compared it (judged by content, not modification time) is skipped with a warning, so an older frame never overwrites a newer baseline. Unzipped artifacts in a fresh checkout accept cleanly.
+   - Writes stay inside that `atalanta-baselines` folder and never follow a symlinked folder.
 3. Commit the baseline files.
 
 ## Secrets
@@ -291,6 +294,16 @@ runner's result lines and the log lines on stderr. The first rule below that app
 
 An `atalanta run --daemon` client's decision is used for its run.
 
+## Device clouds
+
+Atalanta drives a device from the machine it runs on: Android over `adb`, iOS through a runner it reaches over HTTP. A device cloud works only if it gives the CI job that kind of access to a device. One that only takes an instrumentation APK or an XCTest bundle and runs it for you can't run Atalanta.
+
+- **Firebase Test Lab** only runs uploaded test bundles, and Google is shutting it down on 30 September 2027. Atalanta can't use it.
+- **Clouds that hand you `adb` to a real or virtual Android device** (some offer `adb connect host:port` through a tunnel): set the device's serial with `--device` after `adb connect`. None has been tried yet.
+- **iOS** needs a runner on the device that the job can reach on a port; no cloud offering that has been tried yet.
+
+Until one is, a nightly job on a self-hosted macOS runner with a cabled phone is the way to run real devices in CI.
+
 ## Atalanta's own workflows
 
 The workflows in Atalanta's own repository (`.github/workflows/`). You don't need this to use the tool.
@@ -309,6 +322,31 @@ The workflows in Atalanta's own repository (`.github/workflows/`). You don't nee
 | `install-smoke.yml` | after a release | installs each published route and runs an API-only suite |
 | `docs.yml` | docs pull requests, releases | builds and deploys the docs site |
 | `device-smoke.yml`, `flutter-bridge.yml`, `probes.yml` | nightly / labels / manual | see below |
+| `dogfood.yml` | pull requests, `main`, nightly | API tests over real TLS on Linux, and this repository's own Action (see Dogfooding) |
+| `providers.yml` | weekly, manual | one `nl-eval` pass per AI provider (OpenAI, Azure, Bedrock, Vertex) against its real API; a provider without secrets is skipped |
+
+## Dogfooding
+
+Atalanta dogfoods itself: the `dogfood.yml` workflow runs `atalanta` against
+real HTTPS endpoints using only `http` steps (no device, no `appId`).
+
+- **tls-api-linux** builds Atalanta from source on ubuntu-latest and runs
+  `scripts/tls-api-smoke.sh` against a local Python HTTPS server with a real
+  CA + leaf cert for 127.0.0.1. One run passes with `SSL_CERT_FILE` set (the
+  CA trusts the leaf); the same suite without `SSL_CERT_FILE` must fail,
+  because the self-signed leaf is not in Mozilla's roots. That run tests the
+  `http` step's TLS path end to end. Then the same suite goes through
+  mitmproxy (`HTTPS_PROXY`): it passes trusting mitmproxy's CA, the proxy
+  logs the requests, and it fails trusting only the server's CA.
+- **action-web** runs the Atalanta action itself (`uses: ./`) on ubuntu-latest
+  in headless Chrome against public HTTPS (`tests/api/public-https.yaml`),
+  exercising the action's install-from-release path.
+
+Both jobs run on every pull request, push to `main`, nightly and
+`workflow_dispatch`. Both are `contents: read` and use pinned action SHAs.
+
+Unverified: these workflows have been checked for YAML syntax only. They have not
+been run on GitHub's runners.
 
 ## Opt-in workflows
 
@@ -318,7 +356,7 @@ ordinary push or pull request. Run them from the Actions tab
 
 | Workflow | Label | What it does |
 |---|---|---|
-| `device-smoke.yml` | `device-ci` | iOS: boots an iPhone simulator on `macos-latest` and runs `tests/smoke/ios-settings.yaml` against the Settings app. With the `app_url` input (a zipped simulator `.app`) and `suite`, it runs that suite against your build instead. Android: an API 34 emulator through `reactivecircus/android-emulator-runner`, running `tests/smoke/android-settings.yaml`. Web: headless Chrome, running `tests/smoke/web-smoke.yaml`. Nightly, Android and web run on a schedule (iOS on Mondays) and a final job checks that both reported. |
+| `device-smoke.yml` | `device-ci` | iOS: boots an iPhone simulator on `macos-latest` and runs `tests/smoke/ios-settings.yaml` against the Settings app. With the `app_url` input (a zipped simulator `.app`) and `suite`, it runs that suite against your build instead. Android: an API 34 emulator through `reactivecircus/android-emulator-runner`, running `tests/smoke/android-settings.yaml`. Both device jobs then build and run the repository's own test apps (`tests/apps/ios-testbed`, `tests/apps/android-testbed`). Web: headless Chrome, running `tests/smoke/web-smoke.yaml`. Nightly, Android and web run on a schedule (iOS on Mondays) and a final job checks that both reported. |
 | `flutter-bridge.yml` | `flutter-ci` | The Dart bridge package (`analyze` + `test`) on Flutter 3.19.6, the SDK floor, and on current stable. Also `cargo test -p atalanta-flutter-bridge`. |
 | `probes.yml` | `probes-ci` | Android: the sync probe's host checks, the tree server's `build.sh` (host checks and the d8 jar), and a Gradle build of the sync probe (AGP 8.3 and Kotlin 1.9, through a throwaway settings file). iOS: the sync probe's swiftc host checks, an `xcodebuild` of the Swift package, and a `build-for-testing` of AtalantaRunner. |
 
