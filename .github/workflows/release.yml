@@ -15,8 +15,10 @@ name: Release
 # The publish jobs (crates.io, npm, Homebrew tap) are off until the owner
 # turns each on with a repository variable (Settings > Secrets and
 # variables > Actions > Variables):
-#   PUBLISH_CRATES=true   needs secret CARGO_REGISTRY_TOKEN
-#   PUBLISH_NPM=true      needs secret NPM_TOKEN (a granular npm token with
+#   PUBLISH_CRATES=true   a crates.io trusted publisher for this repository and
+#                         release.yml on each crate, else secret CARGO_REGISTRY_TOKEN
+#   PUBLISH_NPM=true      an npm trusted publisher for this repository and
+#                         release.yml on each package, else secret NPM_TOKEN (a granular npm token with
 #                         read and write on the @atalantahq scope and "Bypass
 #                         2FA" ticked; npm caps write tokens at 90 days and
 #                         retired automation tokens in December 2025)
@@ -415,6 +417,9 @@ jobs:
     needs: [preflight, release]
     if: vars.PUBLISH_CRATES == 'true' && needs.preflight.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # crates.io trusted publishing
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -432,11 +437,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: ${{ env.RUST_VERSION }}
+      # Fails when no trusted publisher is set up; the secret is the fallback.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+        continue-on-error: true
       # Every workspace crate, in dependency order; `--allow-dirty` only
       # because frontend/dist is gitignored.
       - run: cargo publish --workspace --locked --allow-dirty
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
 
   npm:
     name: Publish to npm
@@ -467,6 +476,9 @@ jobs:
           pattern: atalanta-*
           merge-multiple: true
       - run: node npm/assemble.mjs --version "$VERSION" --artifacts assets --out npm/dist
+      # Trusted publishing needs npm 11.5.1; with it npm tries OIDC first and
+      # falls back to NODE_AUTH_TOKEN.
+      - run: npm install -g npm@11.5.1 # zizmor: ignore[adhoc-packages] -- the CLI itself, pinned
       # Platform packages before the launcher that depends on them.
       - name: Publish
         shell: bash
