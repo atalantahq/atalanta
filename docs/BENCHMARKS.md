@@ -68,7 +68,7 @@ A task is counted under its first app; `multi-app` uses several, `system` none.
 | M3A with GPT-4 Turbo, the paper's best agent | 30.6% | AndroidWorld paper, Table 3 |
 | Top community leaderboard entries | 99–100% | self-reported |
 
-The leaderboard entries have not been re-run by the AndroidWorld maintainers, and their setups (seeds, retries, emulator image) are not all stated.
+The leaderboard entries have not been re-run by the AndroidWorld maintainers, and their setups (seeds, retries, emulator image) are not all stated. Agents above 90% on AndroidWorld are reported in the MobileWorld paper (arXiv:2512.19432), whose authors call the benchmark saturated. Leaderboard scores are self-reported, so Atalanta's 59.9% is not a ranking against them.
 
 ### Later runs
 
