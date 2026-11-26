@@ -731,6 +731,9 @@ impl<'a> TestExecutor<'a> {
                 let finger = finger_for_scroll(*direction);
                 let started = std::time::Instant::now();
                 let mut last_aimed: Option<atalanta_common::Rect> = None;
+                let mut seen: Option<Vec<String>> = None;
+                let mut turn_back = false;
+                let mut turned = false;
                 for _ in 0..*max_scrolls {
                     // The container first: bringing it on screen can scroll
                     // the page (web's `reveal`), and the target read before
@@ -781,6 +784,7 @@ impl<'a> TestExecutor<'a> {
                     }
                     self.selector_engine.invalidate_cache();
                     if let Some((a, b)) = aimed {
+                        seen = None;
                         self.driver.scroll_coords(device_id, a, b).await?;
                         let _ = self
                             .sync_manager
@@ -788,19 +792,24 @@ impl<'a> TestExecutor<'a> {
                             .await;
                         continue;
                     }
+                    let stroke = if turn_back {
+                        finger_for_scroll(finger)
+                    } else {
+                        finger
+                    };
                     match within_area {
                         // Drag the named container, not the middle of the
                         // screen: on a two-pane tablet the middle is the other
                         // pane (a POS tablet's Settings list never moved).
                         Some(area) => {
-                            let (a, b) = line_across(&area, finger);
+                            let (a, b) = line_across(&area, stroke);
                             self.driver.scroll_coords(device_id, a, b).await?;
                         }
                         None => match self.keyboard_aware_screen_rect(device_id).await {
                             // A keyboard up: drag above it so the stroke
                             // doesn't land on a key and scroll nothing.
                             Some(area) => {
-                                let (a, b) = line_across(&area, finger);
+                                let (a, b) = line_across(&area, stroke);
                                 self.driver.scroll_coords(device_id, a, b).await?;
                             }
                             // The keyboard leaves no room above it: dismiss it
@@ -808,7 +817,7 @@ impl<'a> TestExecutor<'a> {
                             // burning scrolls on the keys.
                             None => {
                                 let _ = self.driver.hide_keyboard(device_id).await;
-                                self.driver.scroll(device_id, finger).await?;
+                                self.driver.scroll(device_id, stroke).await?;
                             }
                         },
                     }
@@ -816,6 +825,13 @@ impl<'a> TestExecutor<'a> {
                         .sync_manager
                         .wait_for_idle(self.driver, device_id)
                         .await;
+                    // A scroll that changed nothing is the end of the list. A
+                    // fling can carry the row past between two reads, so go
+                    // back the other way once before giving up.
+                    let after = self.view_texts(device_id).await;
+                    turn_back = !turned && after.is_some() && after == seen;
+                    turned |= turn_back;
+                    seen = after;
                 }
                 // The last scroll may have revealed it: look once more.
                 self.selector_engine.invalidate_cache();
