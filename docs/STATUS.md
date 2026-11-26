@@ -154,6 +154,7 @@ Measured on one Apple Silicon Mac with an Android 14 emulator and iOS 26 simulat
 |---|---|
 | Android UI tree read (tree server) | 2.7 ms median, 5.8 ms p90; `uiautomator dump` takes about 2 s |
 | Android Settings smoke suite (6 steps) | 2–4 s per test |
+| Head to head with Maestro 2.3.0 (8-step Settings flow, whole CLI run, API 34 emulator, 12 rounds) | Atalanta 2.6 s median, Maestro 30.7 s median ([BENCHMARKS.md](BENCHMARKS.md)) |
 | iOS Settings smoke suite (5 steps) | About 7–8 s with the runner kept running (`ATALANTA_KEEP_WDA=1`), either runner; 11 s (AtalantaRunner) and 15 s (WebDriverAgent) when it has to start. Release build, iOS 26 simulator, 2026-11-26 |
 | Cold runner build (Xcode 26) | AtalantaRunner 25 s; WebDriverAgent 47 s |
 | `atalanta --version`, `validate` | under 20 ms |
