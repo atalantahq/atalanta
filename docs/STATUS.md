@@ -41,6 +41,7 @@ Each feature has one of four states:
 | Maestro converter | Host tests | Device-only commands (permissions, media, keychain, airplane mode) |
 | `when:` on steps and `runFlow`; `repeat:` with `times`, `while`, a 100-round cap and a time budget | Verified (headless Chrome, `data:` pages) | Android and iOS |
 | `atalanta run` on a Maestro flow file (`--format`, auto-detected), conditional `runFlow` and `repeat` converted | Verified (headless Chrome, `tests/fixtures/maestro_compat/conditional_web.yaml`) | Android and iOS |
+| Steps inside `repeat:` reported one row each with their source line; the platform check looks inside `repeat:`; a Maestro workspace's `config.yaml` is skipped in a folder run | Verified (headless Chrome) | Android and iOS; the HTML report opens the repeat's panel for each inner row |
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
 | `validate`, `doctor`, `init` | Verified | — |
