@@ -13,7 +13,7 @@ Each feature has one of four states:
 
 | Target | State |
 |---|---|
-| Android emulators (API 33 and 34, arm64) | Verified for most features. Some recent changes are host tests only; they are listed below. |
+| Android emulators (API 33, 34 and 36, arm64) | Verified for most features on API 33 and 34. On API 36 (Android 16, a tablet image): the test-app suites, the Settings smoke, the tree server and `freezeStatusBar`, 2026-11-26. Android 17 (API 37) is in the CI matrix only and has not run. |
 | iOS simulators (iOS 26, Xcode 26) | Verified through WebDriverAgent and AtalantaRunner. Some recent changes are host tests only. |
 | Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox (`web.browser: firefox`, WebDriver BiDi) is new and run locally only; Safari is not supported. |
 | Android hardware | One tablet (Android 14): the Settings app and the trust gates. |
@@ -49,11 +49,14 @@ Each feature has one of four states:
 
 | Feature | State | Not yet verified |
 |---|---|---|
-| Tree server (UI reads, input, screenshots) | Verified up to protocol 19 (API 34 emulator, 2026-11-26); Hardware up to 17 (tablet, Settings) | Protocols 18 and 19 on a real device |
+| Tree server (UI reads, input, screenshots) | Verified up to protocol 19 (API 34 and API 36 emulators, 2026-11-26; on API 36 one device-backed test, `dumps_from_a_real_device`, failed 2 of 5 runs); Hardware up to 17 (tablet, Settings) | Protocols 18 and 19 on a real device |
 | Video and logs for failures | Verified, with the video server's handshake (API 34 emulator) | The handshake on a real device |
 | System dialogs and permission prompts | Verified; Android grants by button id in any language | Localized prompts on a device |
 | `hideKeyboard`, scrolling with the keyboard up | Verified | Hiding the keyboard before a covered tap; taps forced with `force: true`. iOS has no `hideKeyboard` |
-| Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator: frozen at 12:00 and compared, demo mode left after the run) | API 33 and older; a real Android device |
+| Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator: frozen at 12:00 and compared, demo mode left after the run; API 36 emulator with an edge-to-edge app, masked and frozen) | API 33 and older; a real Android device |
+| Apps that target Android 16 (SDK 36): `pressKey: back`, edge-to-edge | Verified (API 36 emulator, `tests/apps/android-testbed` built with `TARGET_SDK=36`). A tap on a target under the app's own action bar is refused with the cause | A real device; Android 17 |
+| Tablet layouts | Two-pane test app verified (API 34 at tablet size, API 36 tablet image). Two-pane Settings: the Android 14 tablet and API 34 at tablet size; the API 36 tablet image shows single-pane Settings, so the phone suite is the one that passes there | One suite for both layouts |
+| Advanced Protection Mode on | Verified (API 36 emulator: installs, the tree server and the suites behave the same) | A real device; Android 17 |
 | In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
 
 ### iOS
