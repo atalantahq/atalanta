@@ -45,6 +45,9 @@
         <activity
             android:name=".CrashActivity"
             android:exported="true" />
+        <activity
+            android:name=".WebViewActivity"
+            android:exported="true" />
 
     </application>
 

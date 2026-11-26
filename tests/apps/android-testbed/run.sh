@@ -53,7 +53,7 @@ if [ "${TARGET_SDK:-34}" = 34 ]; then APK=build/atalanta-testbed.apk; else APK="
 "$ADB" -s "$DEVICE" install -r "$APK"
 
 fail=0
-for suite in testbed.yaml crash.yaml permissions.yaml; do
+for suite in testbed.yaml crash.yaml permissions.yaml webview.yaml; do
     echo "=== $suite ==="
     if "$ATALANTA" run "$suite" --device "$DEVICE"; then
         echo "PASS $suite"

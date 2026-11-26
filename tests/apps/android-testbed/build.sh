@@ -33,7 +33,7 @@ mkdir -p "$W/classes" "$W/rjava" "$W/res"
 # Compile resources into flat files, then link (generating R.java so the Java
 # sources can reference R.id.*).
 "$AAPT2" compile -o "$W/res" res/values/ids.xml
-"$AAPT2" link -o "$W/base.apk" --manifest AndroidManifest.xml -I "$ANDROID_JAR" \
+"$AAPT2" link -o "$W/base.apk" --manifest AndroidManifest.xml -I "$ANDROID_JAR" -A assets \
     --min-sdk-version 24 --target-sdk-version "$TARGET_SDK" --java "$W/rjava" "$W"/res/*.flat
 
 javac --release 11 -cp "$ANDROID_JAR:$W/rjava" -d "$W/classes" \
@@ -46,6 +46,7 @@ javac --release 11 -cp "$ANDROID_JAR:$W/rjava" -d "$W/classes" \
     src/dev/atalanta/testbed/PermissionsActivity.java \
     src/dev/atalanta/testbed/NetworkActivity.java \
     src/dev/atalanta/testbed/CrashActivity.java \
+    src/dev/atalanta/testbed/WebViewActivity.java \
     src/dev/atalanta/testbed/TestbedApp.java
 
 "$D8" --release --min-api 24 --lib "$ANDROID_JAR" --output "$W" "$W"/classes/dev/atalanta/testbed/*.class

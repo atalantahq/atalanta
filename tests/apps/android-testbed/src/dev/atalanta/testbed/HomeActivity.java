@@ -55,12 +55,12 @@ public class HomeActivity extends Activity {
 
         String[] screens = {
             "Form", "List", "Dialog", "Spinner",
-            "Permissions", "Network", "Crash"
+            "Permissions", "Network", "Crash", "WebView"
         };
         Class<?>[] classes = {
             FormActivity.class, ListActivity.class, DialogActivity.class,
             SpinnerActivity.class, PermissionsActivity.class,
-            NetworkActivity.class, CrashActivity.class
+            NetworkActivity.class, CrashActivity.class, WebViewActivity.class
         };
         for (int i = 0; i < screens.length; i++) {
             Button b = new Button(this);

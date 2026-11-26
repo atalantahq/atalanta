@@ -1,0 +1,45 @@
+# The WebView screen: a local HTML page (assets/webview.html) driven through
+# the accessibility nodes Chromium exposes for it, the way a hybrid app's
+# checkout would be.
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: webview_page_is_in_the_tree
+    tags: [testbed, webview]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "WebView" }
+      - assertVisible: { text: "Web checkout" }
+      - assertVisible: { id: web_greet }
+      - assertVisible: { text: "Not greeted yet" }
+
+  - name: webview_type_and_tap
+    tags: [testbed, webview]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "WebView" }
+      - inputText:
+          selector: { id: web_name }
+          text: "Ada"
+      - tap: { text: "Greet" }
+      - assertVisible: { text: "Hello from the web, Ada" }
+      - assertNotVisible: { text: "Not greeted yet" }
+
+  - name: webview_link_and_back
+    tags: [testbed, webview]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "WebView" }
+      - tap: { text: "Continue to receipt" }
+      - assertVisible: { text: "Thanks, your order is in." }
+      - pressKey: { key: back }
+      - assertVisible: { text: "Web checkout" }

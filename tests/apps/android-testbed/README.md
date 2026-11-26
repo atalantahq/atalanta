@@ -17,6 +17,9 @@ smoke/feature suites instead of the OS Settings app. Built without Gradle using
   body.
 - **Crash** — throws a `RuntimeException` (used by `crash.yaml`, expected to
   fail reporting a crash).
+- **WebView** — a `WebView` showing `assets/webview.html`: a heading, a name
+  field, a Greet button that writes a greeting, and a link to a receipt page.
+  `webview.yaml` drives it through the accessibility nodes Chromium exposes.
 
 ## Build
 
@@ -42,6 +45,7 @@ adb shell am start -n dev.atalanta.testbed/.HomeActivity
 ```
 
 The `run.sh` script installs the app, waits for the device, and runs the
-Atalanta suites (`testbed.yaml`, `crash.yaml`, `permissions.yaml`) against it.
+Atalanta suites (`testbed.yaml`, `crash.yaml`, `permissions.yaml`,
+`webview.yaml`) against it.
 On a tablet (smallest width 600dp or more) Home shows the form next to the
 screen list; `tablet.yaml` fills it in there.
