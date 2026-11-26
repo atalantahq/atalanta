@@ -1212,9 +1212,12 @@ fn parse_platform(value: Option<&str>) -> anyhow::Result<Option<Platform>> {
 /// before any device work and `--help` names the formats.
 fn check_reports(value: &str) -> Result<String, String> {
     for r in value.split(',').map(|r| r.trim().to_lowercase()) {
-        if !matches!(r.as_str(), "junit" | "json" | "html" | "github" | "allure") {
+        if !matches!(
+            r.as_str(),
+            "junit" | "json" | "html" | "github" | "allure" | "ctrf"
+        ) {
             return Err(format!(
-                "unknown report format '{r}': use junit, json, html, github or allure (comma-separated)"
+                "unknown report format '{r}': use junit, json, html, github, allure or ctrf (comma-separated)"
             ));
         }
     }
@@ -1227,14 +1230,14 @@ fn parse_reports(value: &str) -> anyhow::Result<Vec<String>> {
     let mut reports: Vec<String> = Vec::new();
     for r in value.split(',').map(|r| r.trim().to_lowercase()) {
         match r.as_str() {
-            "junit" | "json" | "html" | "github" | "allure" => {
+            "junit" | "json" | "html" | "github" | "allure" | "ctrf" => {
                 if !reports.contains(&r) {
                     reports.push(r)
                 }
             }
             "" => {}
             other => usage_bail!(
-                "Unknown report format '{other}'. Use junit, json, html, github or allure (comma-separated)."
+                "Unknown report format '{other}'. Use junit, json, html, github, allure or ctrf (comma-separated)."
             ),
         }
     }
@@ -2247,6 +2250,11 @@ fn write_report(
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "atalanta".into());
             atalanta_runner::reporter::allure::write_allure(result, &path, &suite)?;
+            path
+        }
+        "ctrf" => {
+            let path = format!("{artifacts_dir}/ctrf-report.json");
+            atalanta_runner::reporter::ctrf::write_ctrf(result, &path)?;
             path
         }
         _ => return Ok(None),

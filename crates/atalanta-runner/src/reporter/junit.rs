@@ -399,7 +399,7 @@ fn first_line(s: &str) -> &str {
     s.lines().next().unwrap_or(s)
 }
 
-fn build_failure_body(test: &TestResult) -> String {
+pub(crate) fn build_failure_body(test: &TestResult) -> String {
     let mut lines = Vec::new();
     for step in &test.steps {
         let status = match step.status {

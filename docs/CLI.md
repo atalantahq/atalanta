@@ -195,7 +195,7 @@ Exit codes:
 
 | Flag | Meaning |
 |---|---|
-| `--report junit,json,html,github,allure` | Reports to write (default `junit`). `github` is added automatically in GitHub Actions |
+| `--report junit,json,html,github,allure,ctrf` | Reports to write (default `junit`). `github` is added automatically in GitHub Actions |
 | `--junit-classname test\|suite` | JUnit `classname`: `test` (default) is `atalanta` for every test; `suite` is the suite file's stem, so CI groups tests by suite. Changing it resets CI test history once |
 | `--clean-allure` | With `--report allure`: remove the results already in `allure-results/` first. By default they are kept, so reruns and shards add up into one report |
 | `--artifacts-dir DIR` | Where everything goes (default `./atalanta-results`) |
@@ -426,7 +426,7 @@ Everything a run writes goes under one folder. Upload it from CI with `if: alway
 
 | File | Contents |
 |---|---|
-| `junit.xml`, `results.json`, `report.html`, `allure-results/` | Reports. Allure attachments are hard links to the evidence when on the same disk |
+| `junit.xml`, `results.json`, `report.html`, `allure-results/`, `ctrf-report.json` | Reports. Allure attachments are hard links to the evidence when on the same disk |
 | `run-metrics.json` | With `--report json`: per device, the tests run, busy time, utilisation, retries and infrastructure failures; for the run, wall time, retries used, cached and quarantined tests. Derived from the results (lease waits and installs are in the debug log) |
 | `failures.md` | Every run: each failed test with its step and `file:line`, the error, the end of its app log (error lines first, with line numbers) and the files that show it, and a one-line *why* that cites one of them or says "insufficient evidence" |
 | `atalanta-history.json` | Durations and outcomes per test (scheduling, flaky detection, `--last-failed`) |
