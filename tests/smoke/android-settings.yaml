@@ -1,10 +1,10 @@
 # Device smoke suite for CI (C5): drives the emulator's own Settings app,
 # so it needs no private app build. Run by .github/workflows/device-smoke.yml
 # (API 34 Google APIs image: the home screen lists "Network & internet").
-# Phone and single-pane layouts: on a two-pane tablet `back` leaves Settings,
-# and whatever app is underneath comes to the front. Use
-# android-settings-tablet.yaml there. The API 36 Pixel Tablet emulator opens
-# Settings single-pane, and this suite passes on it (2026-11-26).
+# Settings lays out differently by screen: a phone or a single-pane tablet
+# opens the list and then a page (and `back` returns), a two-pane tablet shows
+# both at once and `back` would leave Settings. The steps for each are guarded
+# by the two-pane search bar's id.
 appId: com.android.settings
 
 config:
@@ -16,15 +16,36 @@ tests:
   - name: settings_opens_and_navigates
     tags: [smoke]
     steps:
+      - stopApp: {}
       - launchApp:
           appId: com.android.settings
           clearState: false
       - assertVisible: { textContains: "Network" }
       - tap: { textContains: "Network" }
+        when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       # textContains ignores case, so "Internet" also matched the home row
       # "Network & internet": check a row only the sub-page has (seen on an
       # API 34 emulator, 2026-10-25).
       - assertVisible: { text: "Airplane mode" }
+        when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       - pressKey: { key: back }
+        when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       - assertNotVisible: { text: "Airplane mode" }
+        when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       - assertVisible: { textContains: "Network" }
+        when: { notVisible: { id: homepage_app_bar_two_pane_view } }
+      # Two panes: the right one opens on Network & internet, so start from
+      # another page and the tap has to change it. Rows are anchored to the
+      # list pane (the right pane repeats the page title).
+      - tap: { text: "Storage", childOf: { id: "homepage_container" } }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
+      - assertVisible: { textContains: "GB total" }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
+      - assertNotVisible: { text: "Airplane mode" }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
+      - tap: { text: "Network & internet", childOf: { id: "homepage_container" } }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
+      - assertVisible: { text: "Airplane mode" }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
+      - assertNotVisible: { textContains: "GB total" }
+        when: { visible: { id: homepage_app_bar_two_pane_view } }
