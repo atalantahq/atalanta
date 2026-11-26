@@ -15,4 +15,4 @@ pub use compat::{
     generate_report_json, summarize_dry_run, CommandGap, DryRunSummary, FileMigrationResult,
     MigrationIssue, MigrationReport, Severity,
 };
-pub use maestro::MaestroMigrator;
+pub use maestro::{looks_like_maestro, MaestroMigrator};

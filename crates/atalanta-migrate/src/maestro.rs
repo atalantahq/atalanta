@@ -300,6 +300,23 @@ impl MaestroMigrator {
         }
         Ok(out)
     }
+
+    /// `path` as suite YAML for `atalanta run`, with what the conversion
+    /// reported; an error-level issue fails it. Nothing is written.
+    pub fn convert_for_run(&self, path: &Path) -> Result<(String, Vec<MigrationIssue>)> {
+        let converted = self.convert_file(path)?;
+        let yaml = build_atalanta_yaml(&converted);
+        let errs: Vec<String> = converted
+            .issues
+            .iter()
+            .filter(|i| i.severity == Severity::Error)
+            .map(|i| format!("{}:{}: {}", path.display(), i.line, i.message))
+            .collect();
+        if !errs.is_empty() {
+            return Err(AtalantaError::Config(errs.join("\n")));
+        }
+        Ok((yaml, converted.issues))
+    }
 }
 
 /// Mutable state while converting one file and its sub-flows.
@@ -323,6 +340,19 @@ struct Ctx<'a> {
 struct Lines {
     header: usize,
     steps: Vec<usize>,
+}
+
+/// Whether `yaml` is a Maestro flow: its last document is a list of
+/// commands (a header, `---`, then the list; or only the list).
+pub fn looks_like_maestro(yaml: &str) -> bool {
+    let mut last = None;
+    for doc in serde_yaml::Deserializer::from_str(yaml) {
+        match Value::deserialize(doc) {
+            Ok(v) => last = Some(v),
+            Err(_) => return false,
+        }
+    }
+    matches!(last, Some(Value::Sequence(_)))
 }
 
 /// The header mapping and the step list of a Maestro file (either one or
@@ -3768,5 +3798,65 @@ mod tests {
             &result,
             "Unsupported Maestro construct 'setOrientation'"
         ));
+    }
+
+    #[test]
+    fn looks_like_maestro_detects_a_command_list() {
+        assert!(looks_like_maestro("appId: a\n---\n- tapOn: \"Go\"\n"));
+        assert!(looks_like_maestro("- tapOn: \"Go\"\n- launchApp\n"));
+        assert!(looks_like_maestro(
+            "name: n\nappId: a\nenv:\n  X: 1\n---\n- tapOn: \"Go\"\n"
+        ));
+        // An Atalanta suite is a mapping with `tests:`.
+        assert!(!looks_like_maestro(
+            "appId: a\ntests:\n  - name: t\n    steps:\n      - tapOn: \"Go\"\n"
+        ));
+        // A mapping without `tests:` is not a flow.
+        assert!(!looks_like_maestro("appId: a\nname: n\n"));
+        // Invalid YAML is not a flow.
+        assert!(!looks_like_maestro(
+            "appId: a\n- tapOn: \"Go\"\n- [unclosed\n"
+        ));
+        // Empty / scalar.
+        assert!(!looks_like_maestro(""));
+        assert!(!looks_like_maestro("just a string\n"));
+    }
+
+    #[test]
+    fn convert_for_run_gives_suite_yaml_and_issues() {
+        let d = dir("convert-for-run");
+        fs::write(
+            d.join("login.yaml"),
+            "appId: com.shop\n---\n- tapOn: \"Login\"\n- inputText: \"a@b.c\"\n",
+        )
+        .unwrap();
+        let migrator = MaestroMigrator::new();
+        let (yaml, issues) = migrator.convert_for_run(&d.join("login.yaml")).unwrap();
+        let suite = atalanta_core::parser::parse_suite_from_str(&yaml)
+            .unwrap_or_else(|e| panic!("converted output doesn't parse: {e}\n{yaml}"));
+        assert_eq!(suite.tests[0].steps.len(), 2);
+        assert!(
+            issues.iter().all(|i| i.severity != Severity::Error),
+            "{issues:?}"
+        );
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn convert_for_run_with_runflow_to_missing_file_is_a_config_error() {
+        let d = dir("convert-for-run-missing");
+        fs::write(
+            d.join("main.yaml"),
+            "appId: com.shop\n---\n- runFlow: missing.yaml\n",
+        )
+        .unwrap();
+        let migrator = MaestroMigrator::new();
+        let err = migrator.convert_for_run(&d.join("main.yaml")).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("missing.yaml"),
+            "expected the missing runFlow file to be named, got: {msg}"
+        );
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -142,6 +142,7 @@ Exit codes:
 | Flag | Meaning |
 |---|---|
 | `PATH`, `-c, --config FILE` | The suite file (or folder) to run; the two are the same. Default `atalanta.yaml` |
+| `--format auto\|atalanta\|maestro` | Suite format: auto (a Maestro flow is detected by its list of commands), atalanta or maestro (convert a Maestro flow in memory and run it). Default `auto` |
 | `-p ios\|android\|web` | Platform. Default: the suite's `platform`, otherwise from the device id |
 | `-d` | Device id or name. With `--parallel` it also takes `a,b` or a `*glob*` |
 | `--parallel N` | Use up to N devices. On the web, N browser contexts |

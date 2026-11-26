@@ -56,7 +56,7 @@ pub fn execute(args: ShardPlanArgs) -> anyhow::Result<i32> {
     // `run`'s own parsing: `--env A=1,B=2` here set A to `1,B=2`, so the
     // two printed different fingerprints for the same flags (review d4 m8).
     let env = super::run::env_overrides(&args.env_files, &args.env_overrides)?;
-    let (mut suite, _) = super::run::load_suite(&args.path, &args.set, &env)?;
+    let (mut suite, _) = super::run::load_suite(&args.path, "auto", &args.set, &env)?;
     suite.tests = atalanta_core::resolve_flows(&suite)?;
     let shard_timings_ms = match &args.shard_timings {
         Some(path) => Some(std::sync::Arc::new(

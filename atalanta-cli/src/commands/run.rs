@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: the Atalanta authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 
 use atalanta_common::{
     AtalantaError, DriverMode, Framework, Platform, PlatformDriver, ReportFormat, ResilientDriver,
     RuntimeConfig,
 };
-use atalanta_core::{parse_suite_with_positions, resolve_flows};
+use atalanta_core::{parse_suite_from_str, parse_suite_with_positions, resolve_flows};
 use atalanta_runner::SuiteRunner;
 use clap::Args;
 use colored::Colorize;
@@ -97,6 +100,11 @@ pub struct RunArgs {
     /// The suite file to run (same as the PATH argument)
     #[arg(short, long, default_value = "atalanta.yaml")]
     config: String,
+
+    /// Suite format: auto (a Maestro flow is detected by its list of commands),
+    /// atalanta or maestro (convert a Maestro flow in memory and run it)
+    #[arg(long, value_parser = ["auto", "atalanta", "maestro"], default_value = "auto")]
+    format: String,
 
     /// Set by a folder run for each suite in it: `--tags` / `--filter` that
     /// select nothing in this one suite skip it instead of failing the run.
@@ -499,15 +507,38 @@ pub async fn execute(args: RunArgs) -> anyhow::Result<i32> {
 /// Parse the suite, apply `--set`, interpolate `${VARS}`, then validate.
 /// Validation used to run first, so `text: "${EMPTY}"` passed it and ran
 /// as an empty selector, and `runFlow: ${FLOW}` was refused (VEL-196).
+/// A Maestro flow (`--format maestro`, or one `auto` recognises) is
+/// converted in memory and loaded like any suite; nothing is written.
 pub(crate) fn load_suite(
     path: &str,
+    format: &str,
     set: &[String],
     env_overrides: &[(String, String)],
 ) -> anyhow::Result<(
     atalanta_common::TestSuite,
     std::collections::HashMap<String, atalanta_common::SourcePos>,
 )> {
-    let (mut suite, test_positions) = parse_suite_with_positions(path)?;
+    let path = Path::new(path);
+    let p = path.to_string_lossy().to_string();
+    let (mut suite, test_positions) = if is_maestro(format, path) {
+        let (yaml, issues) = atalanta_migrate::MaestroMigrator::new().convert_for_run(path)?;
+        for i in &issues {
+            if i.severity != atalanta_migrate::Severity::Info {
+                eprintln!(
+                    "{} {}:{}: {}",
+                    "warning:".yellow().bold(),
+                    path.display(),
+                    i.line,
+                    i.message
+                );
+            }
+        }
+        let mut s = parse_suite_from_str(&yaml)?;
+        s.config.suite_dir = path.parent().map(|d| d.to_path_buf());
+        (s, HashMap::new())
+    } else {
+        parse_suite_with_positions(&p)?
+    };
     apply_settings(&mut suite, set)?;
     let overrides: std::collections::HashMap<String, String> =
         env_overrides.iter().cloned().collect();
@@ -523,6 +554,14 @@ pub(crate) fn load_suite(
     // Capabilities are checked once --platform/--driver are applied.
     atalanta_core::validate_structure_at(&suite, &test_positions)?;
     Ok((suite, test_positions))
+}
+
+fn is_maestro(format: &str, path: &Path) -> bool {
+    match format {
+        "maestro" => true,
+        "auto" => fs::read_to_string(path).is_ok_and(|y| atalanta_migrate::looks_like_maestro(&y)),
+        _ => false,
+    }
 }
 
 fn apply_settings(suite: &mut atalanta_common::TestSuite, set: &[String]) -> anyhow::Result<()> {
@@ -948,7 +987,10 @@ async fn execute_file(mut args: RunArgs) -> anyhow::Result<i32> {
         "=>".cyan().bold(),
         args.config.bold()
     );
-    super::validate::print_unknown_config_keys(&args.config);
+    // A Maestro flow's header isn't an Atalanta `config:`.
+    if !is_maestro(&args.format, Path::new(&args.config)) {
+        super::validate::print_unknown_config_keys(&args.config);
+    }
     let RunSetup {
         config: mut runtime_config,
         reports,
@@ -957,8 +999,12 @@ async fn execute_file(mut args: RunArgs) -> anyhow::Result<i32> {
 
     // Parse, validate, and resolve flows
     // Test lines go into the reports (JUnit `line`, GitHub annotations).
-    let (mut suite, test_positions) =
-        load_suite(&args.config, &args.set, &runtime_config.env_overrides)?;
+    let (mut suite, test_positions) = load_suite(
+        &args.config,
+        &args.format,
+        &args.set,
+        &runtime_config.env_overrides,
+    )?;
     super::validate::print_suite_warnings(&suite, &args.config);
 
     let artifacts_dir = apply_output_flags(&args, &mut suite, &mut runtime_config);
@@ -2756,11 +2802,49 @@ mod tests {
             ]
         };
         // `runFlow: ${FLOW}` names a real flow once interpolated.
-        load_suite(&path, &[], &env("Pay")).unwrap();
+        load_suite(&path, "auto", &[], &env("Pay")).unwrap();
         // An empty value is an empty selector, refused before the run.
-        let err = load_suite(&path, &[], &env("")).unwrap_err().to_string();
+        let err = load_suite(&path, "auto", &[], &env(""))
+            .unwrap_err()
+            .to_string();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(err.contains("empty"), "{err}");
+    }
+
+    /// A Maestro flow loads as one suite whose steps include the converted
+    /// commands; an unsupported command (`runScript`) is a warning, not a
+    /// failure. `atalanta` format refuses it (the parser's error).
+    #[test]
+    fn maestro_flow_loads_with_auto_and_maestro_format() {
+        let pid = std::process::id();
+        let dir = std::env::temp_dir().join(format!("vel-maestro-{pid}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("flow.yaml");
+        std::fs::write(
+            &path,
+            "appId: com.shop\n---\n- tapOn: \"Login\"\n- runScript: x.js\n",
+        )
+        .unwrap();
+        let path = path.to_string_lossy().to_string();
+
+        for format in ["auto", "maestro"] {
+            let (suite, _) = load_suite(&path, format, &[], &[]).unwrap();
+            assert_eq!(suite.tests.len(), 1);
+            assert!(
+                suite.tests[0]
+                    .steps
+                    .iter()
+                    .any(|s| matches!(s.action, atalanta_common::Action::Tap { .. })),
+                "{format}: {:?}",
+                suite.tests[0].steps
+            );
+        }
+
+        let err = load_suite(&path, "atalanta", &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("missing field `tests`"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// D-V1: `--update-baselines` keeps meaning "missing and changed";
