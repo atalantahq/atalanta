@@ -116,7 +116,7 @@ jobs:
           retention-days: 7
 
   android-emulator:
-    name: Android emulator smoke
+    name: Android emulator smoke (API ${{ matrix.api-level }})
     # Another label being added is not a reason to run (or restart).
     if: >-
       github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
@@ -124,6 +124,19 @@ jobs:
       (github.event.action != 'labeled' || github.event.label.name == 'device-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Android 16 and 17 change back dispatch and force edge-to-edge for apps
+    # that target them, so the testbed is built for target 36 there. The
+    # Android 17 image is published as android-37.0.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: "34"
+            target-sdk: "34"
+          - api-level: "36"
+            target-sdk: "36"
+          - api-level: "37.0"
+            target-sdk: "36"
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -148,8 +161,10 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" >/dev/null
       - name: Run the suite on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          TARGET_SDK: ${{ matrix.target-sdk }}
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -161,7 +176,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-smoke-results
+          name: android-${{ matrix.api-level }}-smoke-results
           path: atalanta-results
           retention-days: 7
 
@@ -220,5 +235,7 @@ jobs:
         with:
           path: smoke
           pattern: "*-smoke-results"
-      # Two jobs, two results files: one missing fails the night.
-      - run: ./target/release/atalanta results check --expect-shards 2 smoke/android-smoke-results smoke/web-smoke-results
+      # Three Android levels and the web job: one results file missing fails the night.
+      - run: |
+          ./target/release/atalanta results check --expect-shards 4 smoke/android-34-smoke-results \
+            smoke/android-36-smoke-results smoke/android-37.0-smoke-results smoke/web-smoke-results
