@@ -15,7 +15,7 @@ Behaviour that applies to every command:
 | `init` | Create a starter project from a running app: a first test read from its launch screen, a CI example, `.gitignore` entries ([below](#init)) |
 | `doctor [PATH]` | Check the machine and project: tools, devices, runner caches, suites ([below](#doctor)) |
 | `run [PATH]` | Run a suite file, or every `*.yaml` in a folder (default `-c atalanta.yaml`). A folder run skips `atalanta-impact.yaml` and `atalanta-quarantine.yaml` |
-| `validate <file\|folder>` | Parse and validate suites without running them |
+| `validate <file\|folder>` | Parse and validate suites without running them; a Maestro flow is converted in memory, with a warning per skipped command |
 | `api scaffold <spec> [-o FILE] [--base-url URL] [--confirm]` | Write an API test suite from an OpenAPI 3 spec ([below](#api)) |
 | `lint [PATH]` | Find fragile selectors and fixed waits |
 | `schema [-o FILE] [--markdown]` | Print the JSON Schema for suite YAML, or the [DSL reference](DSL-REFERENCE.md) |

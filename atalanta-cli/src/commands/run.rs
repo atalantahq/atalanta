@@ -518,27 +518,7 @@ pub(crate) fn load_suite(
     atalanta_common::TestSuite,
     std::collections::HashMap<String, atalanta_common::SourcePos>,
 )> {
-    let path = Path::new(path);
-    let p = path.to_string_lossy().to_string();
-    let (mut suite, test_positions) = if is_maestro(format, path) {
-        let (yaml, issues) = atalanta_migrate::MaestroMigrator::new().convert_for_run(path)?;
-        for i in &issues {
-            if i.severity != atalanta_migrate::Severity::Info {
-                eprintln!(
-                    "{} {}:{}: {}",
-                    "warning:".yellow().bold(),
-                    path.display(),
-                    i.line,
-                    i.message
-                );
-            }
-        }
-        let mut s = parse_suite_from_str(&yaml)?;
-        s.config.suite_dir = path.parent().map(|d| d.to_path_buf());
-        (s, HashMap::new())
-    } else {
-        parse_suite_with_positions(&p)?
-    };
+    let (mut suite, test_positions) = parse_any(path, format)?;
     apply_settings(&mut suite, set)?;
     let overrides: std::collections::HashMap<String, String> =
         env_overrides.iter().cloned().collect();
@@ -556,7 +536,40 @@ pub(crate) fn load_suite(
     Ok((suite, test_positions))
 }
 
-fn is_maestro(format: &str, path: &Path) -> bool {
+/// Parse a suite file, converting a Maestro flow in memory and warning
+/// on the commands that have no equivalent.
+pub(crate) fn parse_any(
+    path: &str,
+    format: &str,
+) -> Result<
+    (
+        atalanta_common::TestSuite,
+        std::collections::HashMap<String, atalanta_common::SourcePos>,
+    ),
+    AtalantaError,
+> {
+    let path = Path::new(path);
+    if !is_maestro(format, path) {
+        return parse_suite_with_positions(&path.to_string_lossy());
+    }
+    let (yaml, issues) = atalanta_migrate::MaestroMigrator::new().convert_for_run(path)?;
+    for i in &issues {
+        if i.severity != atalanta_migrate::Severity::Info {
+            eprintln!(
+                "{} {}:{}: {}",
+                "warning:".yellow().bold(),
+                path.display(),
+                i.line,
+                i.message
+            );
+        }
+    }
+    let mut s = parse_suite_from_str(&yaml)?;
+    s.config.suite_dir = path.parent().map(|d| d.to_path_buf());
+    Ok((s, HashMap::new()))
+}
+
+pub(crate) fn is_maestro(format: &str, path: &Path) -> bool {
     match format {
         "maestro" => true,
         "auto" => fs::read_to_string(path).is_ok_and(|y| atalanta_migrate::looks_like_maestro(&y)),

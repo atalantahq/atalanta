@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: the Atalanta authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use atalanta_core::{parse_suite_with_positions, resolve_flows, validate_suite_at};
+use atalanta_core::{resolve_flows, validate_suite_at};
 use clap::Args;
 use colored::Colorize;
 
@@ -58,7 +58,7 @@ fn suite_files(dir: &std::path::Path) -> anyhow::Result<Vec<std::path::PathBuf>>
 fn validate_one(config: &str) -> anyhow::Result<i32> {
     println!("{} Validating {}", "=>".cyan().bold(), config.bold());
 
-    let (suite, tests) = match parse_suite_with_positions(config) {
+    let (suite, tests) = match super::run::parse_any(config, "auto") {
         Ok(s) => s,
         Err(e) => {
             println!();
@@ -85,7 +85,9 @@ fn validate_one(config: &str) -> anyhow::Result<i32> {
 
     println!();
     println!("  {} Configuration is valid", "✓".green().bold());
-    print_unknown_config_keys(config);
+    if !super::run::is_maestro("auto", std::path::Path::new(config)) {
+        print_unknown_config_keys(config);
+    }
     print_suite_warnings(&suite, config);
     println!();
     let http_only = atalanta_core::http_only(&suite);
@@ -166,5 +168,16 @@ mod tests {
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(names, ["a.yml", "b.yaml"]);
+    }
+
+    #[test]
+    fn a_maestro_flow_validates_in_memory() {
+        let dir = std::env::temp_dir().join(format!("vel-validate-maestro-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let flow = dir.join("flow.yaml");
+        std::fs::write(&flow, "appId: com.shop\n---\n- tapOn: \"Login\"\n").unwrap();
+        let code = validate_one(&flow.to_string_lossy()).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, 0);
     }
 }
