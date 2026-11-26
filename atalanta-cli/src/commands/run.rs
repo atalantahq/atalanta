@@ -154,7 +154,7 @@ pub struct RunArgs {
     #[arg(long)]
     retries: Option<u32>,
 
-    /// Report formats, comma-separated: junit, json, html, github, allure.
+    /// Report formats, comma-separated: junit, json, html, github, allure, ctrf, sarif.
     /// `github` (annotations + job summary) is added automatically in GitHub Actions.
     #[arg(long, default_value = "junit", value_parser = check_reports)]
     report: String,
@@ -1214,10 +1214,10 @@ fn check_reports(value: &str) -> Result<String, String> {
     for r in value.split(',').map(|r| r.trim().to_lowercase()) {
         if !matches!(
             r.as_str(),
-            "junit" | "json" | "html" | "github" | "allure" | "ctrf"
+            "junit" | "json" | "html" | "github" | "allure" | "ctrf" | "sarif"
         ) {
             return Err(format!(
-                "unknown report format '{r}': use junit, json, html, github, allure or ctrf (comma-separated)"
+                "unknown report format '{r}': use junit, json, html, github, allure, ctrf or sarif (comma-separated)"
             ));
         }
     }
@@ -1230,14 +1230,14 @@ fn parse_reports(value: &str) -> anyhow::Result<Vec<String>> {
     let mut reports: Vec<String> = Vec::new();
     for r in value.split(',').map(|r| r.trim().to_lowercase()) {
         match r.as_str() {
-            "junit" | "json" | "html" | "github" | "allure" | "ctrf" => {
+            "junit" | "json" | "html" | "github" | "allure" | "ctrf" | "sarif" => {
                 if !reports.contains(&r) {
                     reports.push(r)
                 }
             }
             "" => {}
             other => usage_bail!(
-                "Unknown report format '{other}'. Use junit, json, html, github, allure or ctrf (comma-separated)."
+                "Unknown report format '{other}'. Use junit, json, html, github, allure, ctrf or sarif (comma-separated)."
             ),
         }
     }
@@ -2255,6 +2255,11 @@ fn write_report(
         "ctrf" => {
             let path = format!("{artifacts_dir}/ctrf-report.json");
             atalanta_runner::reporter::ctrf::write_ctrf(result, &path)?;
+            path
+        }
+        "sarif" => {
+            let path = format!("{artifacts_dir}/accessibility.sarif");
+            atalanta_runner::reporter::sarif::write_sarif(result, &path)?;
             path
         }
         _ => return Ok(None),

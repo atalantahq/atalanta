@@ -73,11 +73,25 @@ pub const RULES: &[(&str, Severity)] = &[
     (rule::FIELD_PLACEHOLDER_ONLY, Severity::Warning),
 ];
 
+/// The WCAG 2.2 success criteria a rule checks, as `4.1.2`.
+pub fn wcag(rule: &str) -> &'static [&'static str] {
+    match rule {
+        rule::NAME_MISSING => &["4.1.2"],
+        rule::IMAGE_UNLABELED => &["1.1.1", "4.1.2"],
+        rule::TARGET_SIZE => &["2.5.8"],
+        rule::NAME_DUPLICATE => &["2.4.6", "2.4.4"],
+        rule::FIELD_UNLABELED => &["1.3.1", "3.3.2", "4.1.2"],
+        rule::FIELD_PLACEHOLDER_ONLY => &["3.3.2"],
+        _ => &[],
+    }
+}
+
 /// One problem on one element.
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
     pub rule: &'static str,
     pub severity: Severity,
+    pub wcag: &'static [&'static str],
     /// The element, without its children.
     pub element: Element,
     /// Address of the tree node this finding is about, for telling twin
@@ -102,6 +116,7 @@ impl Finding {
         Finding {
             rule,
             severity,
+            wcag: wcag(rule),
             element: Element {
                 children: Vec::new(),
                 ..el.clone()
@@ -113,15 +128,16 @@ impl Finding {
     }
 
     /// One line for a report: `error name-missing: ImageButton #menu at
-    /// 10,20 24x24: … Fix: …`.
+    /// 10,20 24x24: … Fix: … (WCAG 4.1.2)`. [`parse_line`] reads it back.
     pub fn line(&self) -> String {
         format!(
-            "{} {}: {}: {}. Fix: {}",
+            "{} {}: {}: {}. Fix: {} (WCAG {})",
             self.severity,
             self.rule,
             describe(&self.element),
             self.message,
-            self.fix
+            self.fix,
+            self.wcag.join(", ")
         )
     }
 
@@ -146,6 +162,44 @@ impl Finding {
             accessible_name(e).unwrap_or_default()
         )
     }
+}
+
+/// A finding read back from a test warning.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedFinding {
+    pub rule: &'static str,
+    pub severity: Severity,
+    pub wcag: Vec<String>,
+    /// The element, what is wrong and the fix, as [`Finding::line`] wrote them.
+    pub text: String,
+}
+
+/// Read a test warning (`accessibility: ` plus [`Finding::line`]). `None`
+/// for any other warning, and for the closing note about findings left out.
+pub fn parse_line(warning: &str) -> Option<ParsedFinding> {
+    let rest = warning.strip_prefix("accessibility: ")?;
+    let (severity, rest) = rest.split_once(' ')?;
+    let severity = match severity {
+        "error" => Severity::Error,
+        "warning" => Severity::Warning,
+        _ => return None,
+    };
+    let (rule, text) = rest.split_once(": ")?;
+    let (rule, _) = RULES.iter().find(|(r, _)| *r == rule)?;
+    let (text, wcag) = match text.rsplit_once(" (WCAG ") {
+        Some((t, w)) => (t, w.strip_suffix(')')?),
+        None => (text, ""),
+    };
+    Some(ParsedFinding {
+        rule,
+        severity,
+        wcag: wcag
+            .split(", ")
+            .filter(|c| !c.is_empty())
+            .map(String::from)
+            .collect(),
+        text: text.to_string(),
+    })
 }
 
 /// What an audit needs besides the tree.
@@ -980,8 +1034,38 @@ mod tests {
             fa[0].line(),
             "error image-unlabeled: ImageButton #com.app:id/menu at 0,0 144x144: \
              an image-only button has no label. Fix: set a contentDescription saying \
-             what it does (Compose: on the Icon or the clickable)"
+             what it does (Compose: on the Icon or the clickable) (WCAG 1.1.1, 4.1.2)"
         );
         assert!(fa[0].element.children.is_empty());
+    }
+
+    #[test]
+    fn every_rule_names_its_wcag_criteria() {
+        for (rule, _) in RULES {
+            assert!(!wcag(rule).is_empty(), "{rule}");
+        }
+    }
+
+    #[test]
+    fn a_finding_line_reads_back() {
+        let tree = root(
+            "android.widget.FrameLayout",
+            PHONE,
+            vec![el("android.widget.ImageButton", rect(0, 0, 40, 40))],
+        );
+        let findings = audit(&tree, Platform::Android, Some(PHONE));
+        assert!(!findings.is_empty());
+        for f in &findings {
+            let parsed = parse_line(&format!("accessibility: {}", f.line())).unwrap();
+            assert_eq!(parsed.rule, f.rule);
+            assert_eq!(parsed.severity, f.severity);
+            assert_eq!(parsed.wcag, f.wcag);
+            assert!(parsed.text.ends_with(&f.fix), "{}", parsed.text);
+        }
+        assert!(
+            parse_line("accessibility: 3 more finding(s) left out (the first 20 are listed)")
+                .is_none()
+        );
+        assert!(parse_line("healed selector").is_none());
     }
 }

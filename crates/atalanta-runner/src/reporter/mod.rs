@@ -9,3 +9,4 @@ pub mod html;
 pub mod json;
 pub mod junit;
 pub mod metrics;
+pub mod sarif;

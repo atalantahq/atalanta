@@ -432,7 +432,7 @@ With `audit: true`, each test applies the rules (`atalanta_common::a11y`) to scr
 
 - **Input.** The audit uses the trees the run already has: the cached tree after an element lookup on Android and iOS, plus the trees that natural steps, `verify:` checks and failed steps read. It never reads the screen itself, so it adds no device round trip.
 - **Frequency.** Each distinct screen is audited once per test. Each problem is reported once per test, however many screens show it.
-- **Output.** A finding is a test warning (`accessibility: error name-missing: …`), so every reporter shows it. A test lists at most 20 findings, and one closing note counts the rest.
+- **Output.** A finding is a test warning (`accessibility: error name-missing: … (WCAG 4.1.2)`), so every reporter shows it, with the WCAG 2.2 success criteria the rule checks. `--report sarif` writes them as SARIF (`accessibility.sarif`). A test lists at most 20 findings, and one closing note counts the rest.
 - **Failing.** With `fail: true`, an error-severity finding fails a test whose steps passed, on its last step.
 
 | Rule | Severity | Flags | Source |
