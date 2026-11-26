@@ -103,7 +103,7 @@ Each feature has one of four states:
 | Trust gates (`atalanta gate`, `verify-change`) | Hardware (iPhone 12, Android tablet) | — |
 | Agent commands (`snapshot`, `tap`, `type`, `export`) | Verified; Hardware (tablet) | — |
 | MCP server | Verified (Android emulator) | iOS over MCP |
-| MCP tasks extension (2026-07-28) for `run`, `run_task` and `verify_change` | Host tests; polling only | A client that uses the extension; `notifications/tasks` is not implemented |
+| MCP tasks extension (2026-07-28) for `run`, `run_task` and `verify_change` | Host tests: polling, and `subscriptions/listen` pushing `notifications/tasks` | A real client that uses the extension |
 | `atalanta mcp install` | Host tests | The client apps reading the written config |
 | AI providers (Anthropic, OpenAI-compatible, Azure, Bedrock, Vertex) | Host tests against mock servers; the pilot used Anthropic | The other providers against their real APIs |
 | Default models | Provisional | `atalanta nl-eval --recommend` with real keys |
