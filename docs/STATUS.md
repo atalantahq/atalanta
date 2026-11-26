@@ -56,9 +56,10 @@ Each feature has one of four states:
 | Video and logs for failures | Verified, with the video server's handshake (API 34 emulator) | The handshake on a real device |
 | System dialogs and permission prompts | Verified; Android grants by button id in any language | Localized prompts on a device |
 | `hideKeyboard`, scrolling with the keyboard up | Verified | Hiding the keyboard before a covered tap; taps forced with `force: true`. iOS has no `hideKeyboard` |
+| `scrollUntilVisible` turns back once when a scroll moves nothing | Verified (API 34 emulator, test-app list test: 5 of 30 runs failed before, 0 of 30 after) | iOS and web |
 | Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator: frozen at 12:00 and compared, demo mode left after the run; API 36 emulator with an edge-to-edge app, masked and frozen) | API 33 and older; a real Android device |
 | Apps that target Android 16 (SDK 36): `pressKey: back`, edge-to-edge | Verified (API 36 emulator, `tests/apps/android-testbed` built with `TARGET_SDK=36`). A tap on a target under the app's own action bar is refused with the cause | A real device; Android 17 |
-| Tablet layouts | Two-pane test app verified (API 34 at tablet size, API 36 tablet image). Two-pane Settings: the Android 14 tablet and API 34 at tablet size; the API 36 tablet image shows single-pane Settings, so the phone suite is the one that passes there | One suite for both layouts |
+| Tablet layouts | Two-pane test app verified (API 34 at tablet size, API 36 tablet image). One Settings smoke suite (`tests/smoke/android-settings.yaml`, `when:` on the two-pane view) passes on an API 34 phone, API 34 at tablet size and the API 36 tablet image | A real tablet on Android 16 |
 | Advanced Protection Mode on | Verified (API 36 emulator: installs, the tree server and the suites behave the same) | A real device; Android 17 |
 | In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
 
