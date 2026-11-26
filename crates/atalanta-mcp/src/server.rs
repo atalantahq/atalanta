@@ -742,15 +742,31 @@ impl McpServer {
     ) -> Result<()> {
         let mut queue: VecDeque<String> = VecDeque::new();
         let mut open = true;
+        let mut subs = crate::task_ext::Subscriptions::default();
+        let tasks = self.tasks.clone();
+        let mut ended = tasks.ended();
         loop {
-            let line = match queue.pop_front() {
-                Some(l) => l,
-                None if open => match rx.recv().await {
-                    Some(l) => l,
-                    None => break,
-                },
-                None => break,
+            let line = loop {
+                if let Some(l) = queue.pop_front() {
+                    break Some(l);
+                }
+                if !open {
+                    break None;
+                }
+                tokio::select! {
+                    l = rx.recv() => break l,
+                    _ = ended.changed() => write_task_notifications(out, &mut subs, &tasks)?,
+                }
             };
+            let Some(line) = line else { break };
+            if let SideChannel::Cancel(c) = side_channel(&line) {
+                subs.close(&c);
+            }
+            if let Some(listen) = parse_listen(&line) {
+                self.listen(listen, &mut subs, out)?;
+                write_task_notifications(out, &mut subs, &tasks)?;
+                continue;
+            }
             let id = request_id(&line);
             if !open && is_tool_call(&line) {
                 if let Some(id) = id {
@@ -767,6 +783,7 @@ impl McpServer {
                     // unless it really is still running.
                     biased;
                     resp = &mut call => break resp,
+                    _ = ended.changed() => write_task_notifications(out, &mut subs, &tasks)?,
                     next = rx.recv(), if open && queue.len() < MAX_QUEUED => match next {
                         None => open = false,
                         Some(next) => match side_channel(&next) {
@@ -778,6 +795,7 @@ impl McpServer {
                             }
                             // Not started yet: drop it from the queue.
                             SideChannel::Cancel(c) => {
+                                subs.close(&c);
                                 queue.retain(|l| request_id(l).as_ref() != Some(&c))
                             }
                             SideChannel::Other => queue.push_back(next),
@@ -792,8 +810,44 @@ impl McpServer {
             if let Some(resp) = resp {
                 write_response(out, &resp)?;
             }
+            write_task_notifications(out, &mut subs, &tasks)?;
+        }
+        for closed in subs.close_all() {
+            write_line(out, &closed.to_string())?;
         }
         Ok(())
+    }
+
+    /// `subscriptions/listen`: the stream stays open, with no response,
+    /// until the client cancels it or the input ends.
+    fn listen(
+        &self,
+        listen: Listen,
+        subs: &mut crate::task_ext::Subscriptions,
+        out: &mut dyn Write,
+    ) -> Result<()> {
+        if !crate::task_ext::declared(&listen.params) {
+            let e = error_with_data(
+                listen.id,
+                crate::task_ext::MISSING_CAPABILITY,
+                format!(
+                    "subscriptions/listen for tasks needs the {} extension declared",
+                    crate::task_ext::EXTENSION
+                ),
+                Some(crate::task_ext::required()),
+            );
+            return write_response(out, &e);
+        }
+        let known = listen
+            .task_ids
+            .into_iter()
+            .filter_map(|ext| {
+                let internal = self.ext_tasks.get(&ext)?.clone();
+                Some((ext, internal))
+            })
+            .collect();
+        let ack = subs.open(listen.id, known);
+        write_line(out, &ack.to_string())
     }
 
     /// A tool call dropped mid-flight (`notifications/cancelled`): its
@@ -1029,21 +1083,7 @@ impl McpServer {
             .clone();
         let info = self.tasks.status(&internal).map_err(|e| e.to_string())?;
         let mut out = match request.method.as_str() {
-            "tasks/get" => {
-                let mut task = crate::task_ext::task(id, &info, now_ms());
-                if task["status"] == "completed" {
-                    let mut v = serde_json::to_value(&info).unwrap_or_default();
-                    atalanta_common::redact::redact_value(&mut v);
-                    task["result"] = serde_json::json!({
-                        "content": [{
-                            "type": "text",
-                            "text": serde_json::to_string_pretty(&v).unwrap_or_default(),
-                        }],
-                        "isError": info.state != crate::tasks::TaskState::Passed,
-                    });
-                }
-                task
-            }
+            "tasks/get" => crate::task_ext::detailed(id, &info, now_ms()),
             "tasks/cancel" => {
                 if !info.state.is_done() {
                     self.tasks.stop(&internal).map_err(|e| e.to_string())?;
@@ -2997,11 +3037,61 @@ fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| AtalantaError::Config(format!("Missing '{key}' argument")))
 }
 
+/// A `subscriptions/listen` request that asks for task notifications.
+struct Listen {
+    id: Value,
+    params: Value,
+    task_ids: Vec<String>,
+}
+
+fn parse_listen(line: &str) -> Option<Listen> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("method")?.as_str()? != "subscriptions/listen" {
+        return None;
+    }
+    let id = v
+        .get("id")
+        .filter(|i| i.is_string() || i.is_number())?
+        .clone();
+    let params = v.get("params").cloned().unwrap_or_default();
+    let task_ids = params
+        .pointer("/notifications/taskIds")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|i| i.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Listen {
+        id,
+        params,
+        task_ids,
+    })
+}
+
+fn write_task_notifications(
+    out: &mut dyn Write,
+    subs: &mut crate::task_ext::Subscriptions,
+    tasks: &TaskManager,
+) -> Result<()> {
+    for n in subs.due(tasks, now_ms()) {
+        write_line(out, &n.to_string())?;
+    }
+    Ok(())
+}
+
 fn write_response(stdout: &mut dyn Write, resp: &JsonRpcResponse) -> Result<()> {
     let json = serde_json::to_string(resp)
         .map_err(|e| AtalantaError::Internal(anyhow::anyhow!("Serialization error: {e}")))?;
+    write_line(stdout, &json)
+}
+
+/// One message and its newline in a single write, then a flush.
+fn write_line(stdout: &mut dyn Write, json: &str) -> Result<()> {
     debug!("Sending: {json}");
-    writeln!(stdout, "{json}")
+    stdout
+        .write_all(format!("{json}\n").as_bytes())
         .map_err(|e| AtalantaError::Internal(anyhow::anyhow!("Failed to write stdout: {e}")))?;
     stdout
         .flush()
@@ -4940,6 +5030,200 @@ mod t2_tests {
             .await
             .unwrap();
         assert_eq!(result(&r)["status"], "cancelled", "{}", result(&r));
+    }
+
+    #[derive(Clone, Default)]
+    struct Shared(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Shared {
+        fn messages(&self) -> Vec<Value> {
+            String::from_utf8_lossy(&self.0.lock().unwrap())
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("a whole JSON line"))
+                .collect()
+        }
+
+        async fn until(&self, what: &str, f: impl Fn(&Value) -> bool) -> Value {
+            for _ in 0..1800 {
+                if let Some(m) = self.messages().into_iter().find(|m| f(m)) {
+                    return m;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("no {what}: {:?}", self.messages());
+        }
+    }
+
+    fn listen_line(id: u64, task_ids: &[&str], tasks: bool) -> String {
+        modern_line(
+            id,
+            "subscriptions/listen",
+            serde_json::json!({ "notifications": { "taskIds": task_ids } }),
+            tasks,
+        )
+    }
+
+    fn started(id: u64) -> String {
+        let args = serde_json::json!({ "name": "run_task", "arguments": { "yaml": TASK_YAML } });
+        modern_line(id, "tools/call", args, true)
+    }
+
+    fn task_pushes(out: &Shared) -> Vec<Value> {
+        out.messages()
+            .into_iter()
+            .filter(|m| m["method"] == "notifications/tasks")
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_subscribed_client_is_told_once_when_a_task_ends() {
+        let mut s = task_server(1).await;
+        let out = Shared::default();
+        let (tx, rx) = tokio::sync::mpsc::channel(MAX_QUEUED);
+        let driver = async {
+            tx.send(started(1)).await.unwrap();
+            let r = out.until("task", |m| m["id"] == 1).await;
+            let id = r["result"]["taskId"].as_str().unwrap().to_string();
+            tx.send(listen_line(2, &[&id, "unknown"], true))
+                .await
+                .unwrap();
+            let ack = out
+                .until("ack", |m| {
+                    m["method"] == "notifications/subscriptions/acknowledged"
+                })
+                .await;
+            assert_eq!(
+                ack["params"]["notifications"]["taskIds"],
+                serde_json::json!([id])
+            );
+            assert_eq!(
+                ack["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"],
+                2
+            );
+            let n = out
+                .until("push", |m| m["method"] == "notifications/tasks")
+                .await;
+            assert_eq!(n["params"]["taskId"], id.as_str());
+            assert_eq!(n["params"]["status"], "completed");
+            assert_eq!(n["params"]["result"]["isError"], false, "{n}");
+            assert_eq!(
+                n["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"],
+                2
+            );
+            tx.send(modern_line(
+                3,
+                "tasks/get",
+                serde_json::json!({ "taskId": id }),
+                true,
+            ))
+            .await
+            .unwrap();
+            let got = out.until("get", |m| m["id"] == 3).await;
+            assert_eq!(got["result"]["status"], "completed");
+            drop(tx);
+        };
+        let mut sink = out.clone();
+        let (served, ()) = tokio::join!(s.serve(rx, &mut sink), driver);
+        served.unwrap();
+        assert_eq!(task_pushes(&out).len(), 1, "{:?}", out.messages());
+        let last = out.messages().pop().unwrap();
+        assert_eq!(last["id"], 2, "the stream ends with its result: {last}");
+        assert_eq!(last["result"]["resultType"], "complete");
+    }
+
+    #[tokio::test]
+    async fn an_unsubscribed_client_is_sent_no_notification() {
+        let mut s = task_server(1).await;
+        let out = Shared::default();
+        let (tx, rx) = tokio::sync::mpsc::channel(MAX_QUEUED);
+        let driver = async {
+            tx.send(started(1)).await.unwrap();
+            let r = out.until("task", |m| m["id"] == 1).await;
+            assert_eq!(r["result"]["resultType"], "task");
+            tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+            tx.send(r#"{"jsonrpc":"2.0","id":9,"method":"ping"}"#.into())
+                .await
+                .unwrap();
+            out.until("ping", |m| m["id"] == 9).await;
+            drop(tx);
+        };
+        let mut sink = out.clone();
+        let (served, ()) = tokio::join!(s.serve(rx, &mut sink), driver);
+        served.unwrap();
+        assert!(task_pushes(&out).is_empty(), "{:?}", out.messages());
+    }
+
+    #[tokio::test]
+    async fn listening_without_the_capability_is_refused() {
+        let mut s = server().await;
+        let out = Shared::default();
+        let (tx, rx) = tokio::sync::mpsc::channel(MAX_QUEUED);
+        tx.send(listen_line(1, &["x"], false)).await.unwrap();
+        drop(tx);
+        let mut sink = out.clone();
+        s.serve(rx, &mut sink).await.unwrap();
+        let m = out.messages();
+        assert_eq!(m.len(), 1, "{m:?}");
+        assert_eq!(m[0]["error"]["code"], -32021);
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_task_pushes_cancelled_and_cancelling_the_stream_stops_pushes() {
+        let mut s = task_server(30).await;
+        let out = Shared::default();
+        let (tx, rx) = tokio::sync::mpsc::channel(MAX_QUEUED);
+        let driver = async {
+            tx.send(started(1)).await.unwrap();
+            let r = out.until("task", |m| m["id"] == 1).await;
+            let id = r["result"]["taskId"].as_str().unwrap().to_string();
+            tx.send(listen_line(2, &[&id], true)).await.unwrap();
+            out.until("ack", |m| {
+                m["method"] == "notifications/subscriptions/acknowledged"
+            })
+            .await;
+            tx.send(modern_line(
+                3,
+                "tasks/cancel",
+                serde_json::json!({ "taskId": id }),
+                true,
+            ))
+            .await
+            .unwrap();
+            let n = out
+                .until("push", |m| m["method"] == "notifications/tasks")
+                .await;
+            assert_eq!(n["params"]["status"], "cancelled", "{n}");
+            assert_eq!(n["params"]["taskId"], id.as_str());
+            tx.send(
+                r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}"#
+                    .into(),
+            )
+            .await
+            .unwrap();
+            tx.send(r#"{"jsonrpc":"2.0","id":9,"method":"ping"}"#.into())
+                .await
+                .unwrap();
+            out.until("ping", |m| m["id"] == 9).await;
+            drop(tx);
+        };
+        let mut sink = out.clone();
+        let (served, ()) = tokio::join!(s.serve(rx, &mut sink), driver);
+        served.unwrap();
+        assert_eq!(task_pushes(&out).len(), 1);
+        assert!(
+            out.messages().iter().all(|m| m["id"] != 2),
+            "a cancelled stream gets no result"
+        );
     }
 
     #[tokio::test]

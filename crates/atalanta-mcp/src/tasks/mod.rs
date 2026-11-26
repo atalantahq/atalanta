@@ -294,6 +294,7 @@ fn now_ms() -> u64 {
 /// Every task of this server.
 pub struct TaskManager {
     shared: Shared,
+    ended: watch::Sender<u64>,
     root: PathBuf,
     notifiers: Vec<Notifier>,
 }
@@ -309,9 +310,15 @@ impl TaskManager {
     pub fn new(root: PathBuf, notifiers: Vec<Notifier>) -> Self {
         Self {
             shared: Arc::default(),
+            ended: watch::channel(0).0,
             root,
             notifiers,
         }
+    }
+
+    /// Changes each time a task ends.
+    pub fn ended(&self) -> watch::Receiver<u64> {
+        self.ended.subscribe()
     }
 
     /// The default root: `./atalanta-results/tasks`, or
@@ -445,6 +452,7 @@ impl TaskManager {
         };
         let shared = self.shared.clone();
         let notifiers = self.notifiers.clone();
+        let ended = self.ended.clone();
         let handle = tokio::spawn(async move {
             // The body runs as its own task so a panic in it ends the task
             // as `error` instead of leaving it `running` (and its device
@@ -483,6 +491,7 @@ impl TaskManager {
                 i.clone()
             };
             let file = write_task_file(&done);
+            ended.send_modify(|n| *n += 1);
             let value = serde_json::to_value(&done).unwrap_or_default();
             for n in &notifiers {
                 n.notify(&value, &file).await;

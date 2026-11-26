@@ -4,11 +4,12 @@
 //! The Tasks extension of MCP 2026-07-28 (`io.modelcontextprotocol/tasks`)
 //! over the server's own background tasks: a client that declares it gets a
 //! task back from a `tools/call` that started one, and polls it with
-//! `tasks/get`. Only polling; `notifications/tasks` is not sent.
+//! `tasks/get`. A client that opens `subscriptions/listen` with task ids is
+//! also sent `notifications/tasks` when one of them ends.
 
 use serde_json::{json, Value};
 
-use crate::tasks::{TaskInfo, TaskState};
+use crate::tasks::{TaskInfo, TaskManager, TaskState};
 
 pub const EXTENSION: &str = "io.modelcontextprotocol/tasks";
 
@@ -51,6 +52,117 @@ pub fn task(id: &str, info: &TaskInfo, now_ms: u64) -> Value {
         t["statusMessage"] = e.as_str().into();
     }
     t
+}
+
+/// What `tasks/get` and `notifications/tasks` carry: the task, with its
+/// result once it is `completed`.
+pub fn detailed(id: &str, info: &TaskInfo, now_ms: u64) -> Value {
+    let mut t = task(id, info, now_ms);
+    if t["status"] == "completed" {
+        let mut v = serde_json::to_value(info).unwrap_or_default();
+        atalanta_common::redact::redact_value(&mut v);
+        t["result"] = json!({
+            "content": [{
+                "type": "text",
+                "text": serde_json::to_string_pretty(&v).unwrap_or_default(),
+            }],
+            "isError": info.state != TaskState::Passed,
+        });
+    }
+    t
+}
+
+const SUBSCRIPTION_ID: &str = "io.modelcontextprotocol/subscriptionId";
+
+struct Watched {
+    ext: String,
+    internal: String,
+    sent: &'static str,
+}
+
+struct Subscription {
+    id: Value,
+    tasks: Vec<Watched>,
+}
+
+/// The open `subscriptions/listen` streams of one connection.
+#[derive(Default)]
+pub struct Subscriptions(Vec<Subscription>);
+
+impl Subscriptions {
+    /// Starts watching `tasks` (extension id, internal id) for request `id`
+    /// and returns the acknowledgement to send first.
+    pub fn open(&mut self, id: Value, tasks: Vec<(String, String)>) -> Value {
+        let ids: Vec<&String> = tasks.iter().map(|(e, _)| e).collect();
+        let ack = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/subscriptions/acknowledged",
+            "params": {
+                "_meta": { SUBSCRIPTION_ID: id },
+                "notifications": { "taskIds": ids },
+            },
+        });
+        self.0.push(Subscription {
+            id,
+            tasks: tasks
+                .into_iter()
+                .map(|(ext, internal)| Watched {
+                    ext,
+                    internal,
+                    sent: "working",
+                })
+                .collect(),
+        });
+        ack
+    }
+
+    /// The client cancelled its `subscriptions/listen` request `id`.
+    pub fn close(&mut self, id: &Value) {
+        self.0.retain(|s| &s.id != id);
+    }
+
+    /// The `notifications/tasks` for every watched task whose status is not
+    /// the one last sent.
+    pub fn due(&mut self, manager: &TaskManager, now_ms: u64) -> Vec<Value> {
+        let mut out = Vec::new();
+        for sub in &mut self.0 {
+            for w in &mut sub.tasks {
+                let Ok(info) = manager.status(&w.internal) else {
+                    continue;
+                };
+                let status = status(info.state);
+                if status == w.sent {
+                    continue;
+                }
+                w.sent = status;
+                let mut params = detailed(&w.ext, &info, now_ms);
+                params["_meta"] = json!({ SUBSCRIPTION_ID: sub.id });
+                out.push(json!({
+                    "jsonrpc": "2.0",
+                    "method": "notifications/tasks",
+                    "params": params,
+                }));
+            }
+        }
+        out
+    }
+
+    /// Ends every stream gracefully: the result of each listen request.
+    pub fn close_all(&mut self) -> Vec<Value> {
+        self.0
+            .drain(..)
+            .map(|s| {
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": s.id,
+                    "result": {
+                        "resultType": "complete",
+                        "_meta": { SUBSCRIPTION_ID: s.id },
+                    },
+                })
+            })
+            .collect()
+    }
 }
 
 /// A task id no one else can guess: 128 random bits.
