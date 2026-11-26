@@ -97,6 +97,16 @@ jobs:
           ./target/release/atalanta run "$SUITE" \
             --device "$UDID" \
             --report junit,json,github --artifacts-dir atalanta-results
+      # The repository's own test app: a form, a long list, a sheet, an
+      # alert, a picker wheel, a permission prompt and a crash.
+      - name: Run the testbed app
+        if: inputs.app_url == ''
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          ATALANTA: ./target/release/atalanta
+        run: |
+          brew install xcodegen
+          bash tests/apps/ios-testbed/run.sh
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -133,6 +143,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build atalanta
         run: cargo build --release -p atalanta-cli
+      - name: SDK packages for the testbed app
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" >/dev/null
       - name: Run the suite on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -141,7 +154,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./target/release/atalanta run tests/smoke/android-settings.yaml --report junit,json,github --artifacts-dir atalanta-results
+          script: |
+            ./target/release/atalanta run tests/smoke/android-settings.yaml --report junit,json,github --artifacts-dir atalanta-results
+            ATALANTA="$PWD/target/release/atalanta" bash tests/apps/android-testbed/run.sh
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

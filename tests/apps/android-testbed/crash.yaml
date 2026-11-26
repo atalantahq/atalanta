@@ -1,0 +1,16 @@
+# Expected to FAIL: tapping "Crash" throws a RuntimeException in the app,
+# and Atalanta reports an AppCrashed error.
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: crash_reports_a_crash
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Crash" }
+      - tap: { id: crash_button }
+      - assertVisible: { text: "should never appear" }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Form -->
+    <item name="name_field" type="id" />
+    <item name="password_field" type="id" />
+    <item name="agree_toggle" type="id" />
+    <item name="submit_button" type="id" />
+    <item name="greeting" type="id" />
+    <!-- Spinner -->
+    <item name="fruit_picker" type="id" />
+    <item name="picked" type="id" />
+    <!-- Dialog -->
+    <item name="show_dialog" type="id" />
+    <!-- Permissions -->
+    <item name="ask_location" type="id" />
+    <item name="location_status" type="id" />
+    <!-- Network -->
+    <item name="fetch_button" type="id" />
+    <item name="fetch_result" type="id" />
+    <!-- Crash -->
+    <item name="crash_button" type="id" />
+    <!-- List -->
+    <item name="row_list" type="id" />
+    <item name="detail_button" type="id" />
+</resources>

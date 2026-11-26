@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.atalanta.testbed">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <uses-sdk
+        android:minSdkVersion="24"
+        android:targetSdkVersion="34" />
+
+    <application
+        android:label="Atalanta Testbed"
+        android:theme="@android:style/Theme.Material.Light"
+        android:hasCode="true">
+
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".FormActivity"
+            android:exported="true" />
+        <activity
+            android:name=".ListActivity"
+            android:exported="true" />
+        <activity
+            android:name=".DetailActivity"
+            android:exported="true" />
+        <activity
+            android:name=".DialogActivity"
+            android:exported="true" />
+        <activity
+            android:name=".SpinnerActivity"
+            android:exported="true" />
+        <activity
+            android:name=".PermissionsActivity"
+            android:exported="true" />
+        <activity
+            android:name=".NetworkActivity"
+            android:exported="true" />
+        <activity
+            android:name=".CrashActivity"
+            android:exported="true" />
+
+    </application>
+
+</manifest>
