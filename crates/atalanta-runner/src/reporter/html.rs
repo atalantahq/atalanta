@@ -178,7 +178,7 @@ fn render_test(h: &mut String, t: &TestResult, base: &Path, n: usize) {
             let _ = write!(
                 h,
                 r#"<tr><td>{}</td><td>{name}{line}</td><td><span class="dot {sc}"></span>{sl}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
-                s.step_index + 1,
+                super::step_number(s.step_index, &s.action_name),
                 if s.status == StepStatus::Skipped {
                     String::new()
                 } else {
@@ -257,12 +257,23 @@ fn step_panel(
     n: usize,
     out: &mut String,
 ) -> Option<String> {
-    let st: &StepTrace = trace.steps.iter().find(|x| x.index == s.step_index)?;
+    let tag = super::repeat_tag(&s.action_name);
+    let st: &StepTrace = trace
+        .steps
+        .iter()
+        .find(|x| x.index == s.step_index && super::repeat_tag(&x.label) == tag)?;
     let tree = st.trees.last().and_then(|h| trees.get(h));
     if tree.is_none() && st.matched.is_none() && st.screenshot.is_none() {
         return None;
     }
-    let id = format!("t{n}s{}", s.step_index);
+    let id = match tag {
+        Some(tag) => format!(
+            "t{n}s{}-{}",
+            s.step_index,
+            tag.replace(", step ", "-").replace("repeat ", "r")
+        ),
+        None => format!("t{n}s{}", s.step_index),
+    };
     let _ = write!(
         out,
         r##"<section class="inspect" id="{id}"><p><a href="#" class="muted">close</a> · <b>{}</b> {}</p>"##,
@@ -779,5 +790,66 @@ mod tests {
         assert!(html.contains("<mark>"), "boxed element marked in the tree");
         assert!(html.contains(r#"<svg viewBox="0 0 400 800""#));
         assert!(!html.contains("<script"), "still no scripts");
+    }
+
+    #[test]
+    fn repeat_body_rows_open_their_own_panels() {
+        use atalanta_common::TraceMode;
+        use atalanta_core::trace::TraceRecorder;
+        let dir = tempfile::tempdir().unwrap();
+        let screen = Element {
+            element_type: "hierarchy".into(),
+            bounds: Rect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 800,
+            },
+            ..Default::default()
+        };
+        let row = |name: &str, status, err: Option<&str>| StepResult {
+            step_index: 3,
+            action_name: name.into(),
+            status,
+            duration: Duration::from_millis(20),
+            screenshot: None,
+            error_message: err.map(String::from),
+            resource_delta: None,
+            settle_ms: None,
+            source: None,
+        };
+        let outer = row("repeat", StepStatus::Failed, Some("boom"));
+        let inner = row("tap (repeat 2, step 1)", StepStatus::Failed, Some("boom"));
+        let mut rec = TraceRecorder::new(TraceMode::OnFailure);
+        rec.begin_test();
+        rec.begin_step(3, "repeat".into(), None);
+        rec.begin_step(3, "tap (repeat 2, step 1)".into(), None);
+        rec.record_tree(&screen);
+        rec.end_step(&inner, vec![], vec![]);
+        rec.end_step(&outer, vec![], vec![]);
+        let trace = rec
+            .finish(dir.path(), "loop", "d", None, 0, TestStatus::Failed)
+            .unwrap();
+        let mut t = TestResult::failed("loop", "boom".into(), Duration::ZERO);
+        t.steps = vec![inner, outer];
+        t.trace = Some(trace);
+        let result = SuiteResult {
+            total: 1,
+            passed: 0,
+            failed: 1,
+            skipped: 0,
+            retried: 0,
+            duration: Duration::from_secs(1),
+            tests: vec![t],
+            shard_index: None,
+            shard_total: None,
+        };
+        let html = render(&result, dir.path());
+        assert!(
+            html.contains(r##"<a href="#t0s3-r2-1">tap (repeat 2, step 1)</a>"##),
+            "{html}"
+        );
+        assert!(html.contains("<td>4.1</td>"));
+        assert!(html.contains(r#"id="t0s3-r2-1""#));
     }
 }

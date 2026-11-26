@@ -40,7 +40,7 @@ fn section(t: &TestResult, base: &Path) -> (String, bool) {
         let _ = writeln!(
             s,
             "- **Failed step:** {} `{}`{at}",
-            st.step_index + 1,
+            super::step_number(st.step_index, &st.action_name),
             st.action_name
         );
     }
@@ -276,7 +276,7 @@ fn seen_earlier(
     trees: &HashMap<String, Element>,
     wanted: &str,
     contains: bool,
-) -> Option<(usize, String)> {
+) -> Option<(String, String)> {
     fn holds(el: &Element, w: &str, contains: bool) -> bool {
         [el.text.as_deref(), el.label.as_deref()]
             .into_iter()
@@ -303,7 +303,7 @@ fn seen_earlier(
             .iter()
             .filter_map(|h| trees.get(h))
             .any(|t| holds(t, &w, contains))
-            .then(|| (s.index + 1, s.label.clone()))
+            .then(|| (super::step_number(s.index, &s.label), s.label.clone()))
     })
 }
 
@@ -1412,7 +1412,7 @@ mod tests {
         );
         assert_eq!(
             seen_earlier(&trace, &trees, "Languages & input", false),
-            Some((1, "step 0".to_string()))
+            Some(("1".to_string(), "step 0".to_string()))
         );
     }
 
@@ -1493,5 +1493,16 @@ mod tests {
         );
         let md = render(&suite(vec![leak]), Path::new("."));
         assert!(!md.contains("hunter2-failures-md"), "{md}");
+    }
+
+    #[test]
+    fn a_repeat_body_step_is_numbered_inside_its_repeat() {
+        let mut t = failed("loop", "boom");
+        t.steps[0].action_name = "tap (repeat 2, step 3)".into();
+        let (md, _) = section(&t, Path::new("/r"));
+        assert!(
+            md.contains("**Failed step:** 3.3 `tap (repeat 2, step 3)`"),
+            "{md}"
+        );
     }
 }
