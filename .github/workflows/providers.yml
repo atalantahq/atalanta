@@ -1,9 +1,10 @@
 name: Providers
 
 # The AI providers against their real APIs, weekly: one `atalanta nl-eval`
-# pass over the built-in task set with each provider's cheapest model, k=1,
-# so a week costs cents. No device. A provider whose secrets aren't set is
-# skipped with a notice, never failed.
+# pass over the built-in task set with each provider's default step model
+# (the one the code ships, not a copy here), k=1, so a week costs cents. No
+# device. A provider whose secrets aren't set is skipped with a notice, never
+# failed. A default the provider no longer serves fails the job and says so.
 #
 # Secrets: OPENAI_API_KEY; AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT,
 # AZURE_OPENAI_DEPLOYMENT; AWS_BEARER_TOKEN_BEDROCK (+ variable AWS_REGION);
@@ -32,16 +33,12 @@ jobs:
       matrix:
         include:
           - provider: openai
-            model: openai:gpt-6-luna
             needs: OPENAI_API_KEY
           - provider: azure-openai
-            model: azure-openai
             needs: AZURE_OPENAI_API_KEY
           - provider: bedrock
-            model: bedrock:anthropic.claude-haiku-5-5
             needs: AWS_BEARER_TOKEN_BEDROCK
           - provider: vertex
-            model: vertex:claude-haiku-5-5
             needs: GOOGLE_APPLICATION_CREDENTIALS
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -96,16 +93,26 @@ jobs:
         if: steps.creds.outputs.run == 'true'
         shell: bash
         env:
-          MODEL: ${{ matrix.model }}
+          ATALANTA_NL_PROVIDER: ${{ matrix.provider }}
+          PROVIDER: ${{ matrix.provider }}
         run: |
-          set -euo pipefail
-          model=$MODEL
-          if [ "$model" = azure-openai ]; then model="azure-openai:$AZURE_OPENAI_DEPLOYMENT"; fi
-          target/debug/atalanta nl-eval --model "$model" --tasks builtin -k 1 \
-            --json nl-eval.json --color never
+          set -uo pipefail
+          # Azure has no default model: the deployment is the model.
+          if [ "$PROVIDER" = azure-openai ]; then export ATALANTA_NL_MODEL="$AZURE_OPENAI_DEPLOYMENT"; fi
+          target/debug/atalanta nl-eval --tasks builtin -k 1 --json nl-eval.json --color never \
+            2>&1 | tee nl-eval.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ] && grep -Eqi 'error 404|model_not_found|model identifier is invalid|model .*not found|model .*does not exist' nl-eval.log; then
+            model=$(sed -n 's/^=> model //p' nl-eval.log | head -n 1)
+            echo "::error title=Providers::$PROVIDER no longer serves the default model ${model:-?}; change it in crates/atalanta-nl/src/provider.rs and docs/AI-PROVIDERS.md"
+            exit 1
+          fi
+          exit "$code"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.creds.outputs.run == 'true'
         with:
           name: nl-eval-${{ matrix.provider }}
-          path: nl-eval.json
+          path: |
+            nl-eval.json
+            nl-eval.log
           if-no-files-found: ignore
