@@ -31,21 +31,25 @@ pub fn enter_commands() -> Vec<String> {
 
 /// Read back after entering (review-d5 m-1): `am broadcast` exits 0
 /// whether or not SystemUI acts on it, so success of the shell alone says
-/// nothing. First the setting that allows demo mode, then SystemUI's own
-/// state: `DemoModeController`'s dump, falling back to
-/// `sysui_tuner_demo_on` where that dump isn't there. Android 14's SystemUI
-/// enters demo mode but leaves `sysui_tuner_demo_on` at 0.
+/// nothing. First the setting that allows demo mode, then
+/// `sysui_tuner_demo_on`, which SystemUI's `DemoModeController` (Android
+/// 12+) writes itself when it enters demo mode (and clears on exit), so it
+/// shows that SystemUI acted on `enter`, not only that the shell could
+/// write a setting (review-fixes #8).
 pub const VERIFY: &str = "settings get global sysui_demo_allowed";
-pub const VERIFY_ON: &str = "{ dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep -o 'isInDemoMode=[a-z]*' || settings get global sysui_tuner_demo_on; }";
+pub const VERIFY_ON: &str = "settings get global sysui_tuner_demo_on";
+/// SystemUI's own answer. On API 34 a broadcast `enter` puts the bar in demo
+/// mode but leaves `sysui_tuner_demo_on` at 0, so the freeze was undone.
+pub const VERIFY_DEMO: &str = "{ dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep -m1 -o 'isInDemoMode=[a-z]*' || echo isInDemoMode=unknown; }";
 
 /// What the read-back says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     /// SystemUI says it is in demo mode.
     Entered,
-    /// Allowed, but this SystemUI neither dumps its demo state nor writes
-    /// `sysui_tuner_demo_on` (`null`, before Android 12): the allowed
-    /// setting is all there is to read, so it counts (the known limit).
+    /// Allowed, but this SystemUI never writes `sysui_tuner_demo_on`
+    /// (`null`, before Android 12): the allowed setting is all there is
+    /// to read, so it counts (the known limit).
     Unknown,
     /// Allowed, but SystemUI isn't in demo mode yet: `enter` can arrive
     /// before SystemUI has seen `sysui_demo_allowed` and be ignored.
@@ -62,13 +66,22 @@ pub fn verdict(output: &str) -> Verdict {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .rev();
-    let on = lines.next().unwrap_or_default();
+    let mut on = lines.next().unwrap_or_default();
+    let demo = on.strip_prefix("isInDemoMode=");
+    if demo.is_some() {
+        on = lines.next().unwrap_or_default();
+    }
     let allowed = lines.next().unwrap_or_default();
     if allowed != "1" {
         return Verdict::Refused;
     }
+    match demo {
+        Some("true") => return Verdict::Entered,
+        Some("false") => return Verdict::NotYet,
+        _ => {}
+    }
     match on {
-        "1" | "isInDemoMode=true" => Verdict::Entered,
+        "1" => Verdict::Entered,
         "null" => Verdict::Unknown,
         _ => Verdict::NotYet,
     }
@@ -82,6 +95,7 @@ pub fn retry_commands() -> Vec<String> {
     v.extend(enter_commands().into_iter().skip(1));
     v.push(VERIFY.into());
     v.push(VERIFY_ON.into());
+    v.push(VERIFY_DEMO.into());
     v
 }
 
@@ -219,32 +233,22 @@ mod tests {
         let _ = std::fs::remove_file(&marker);
     }
 
-    /// Android 14: SystemUI is in demo mode but `sysui_tuner_demo_on` stays 0.
-    #[tokio::test]
-    async fn systemui_dump_is_trusted_over_the_tuner_setting() {
-        let fake = FakeAdb::new("demo-mode-api34");
-        fake.stub(
-            "settings",
-            r#"case "$1 $3" in "get sysui_demo_allowed") echo 1;; "get sysui_tuner_demo_on") echo 0;; esac"#,
-        );
-        fake.stub(
-            "dumpsys",
-            "echo 'DemoModeController state -'; echo '  isInDemoMode=true'",
-        );
-        let d = AndroidDriver::for_tests(Box::new(Adb::with_path(fake.path())));
-        assert!(d.freeze_status_bar("emulator-5554").await);
-        assert!(fake.calls("settings").iter().all(|c| !c.contains("tuner")));
-    }
-
     #[test]
     fn an_old_systemui_that_never_writes_the_flag_counts_as_entered() {
         use super::{verdict, Verdict};
         assert_eq!(verdict("1\nnull\n"), Verdict::Unknown);
         assert_eq!(verdict("1\n1"), Verdict::Entered);
         assert_eq!(verdict("1\n0"), Verdict::NotYet);
-        assert_eq!(verdict("1\nisInDemoMode=true"), Verdict::Entered);
-        assert_eq!(verdict("1\nisInDemoMode=false"), Verdict::NotYet);
         assert_eq!(verdict("0\n1"), Verdict::Refused);
         assert_eq!(verdict(""), Verdict::Refused);
+    }
+
+    #[test]
+    fn systemui_saying_it_is_in_demo_mode_wins_over_the_tuner_flag() {
+        use super::{verdict, Verdict};
+        assert_eq!(verdict("1\n0\nisInDemoMode=true\n"), Verdict::Entered);
+        assert_eq!(verdict("1\n1\nisInDemoMode=false"), Verdict::NotYet);
+        assert_eq!(verdict("1\n0\nisInDemoMode=unknown"), Verdict::NotYet);
+        assert_eq!(verdict("0\n0\nisInDemoMode=true"), Verdict::Refused);
     }
 }
