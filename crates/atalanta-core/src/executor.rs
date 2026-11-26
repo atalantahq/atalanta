@@ -115,6 +115,8 @@ pub struct TestExecutor<'a> {
     /// The `when:` runFlow blocks of this test decided so far (block id,
     /// whether it runs).
     when_decided: HashMap<u32, bool>,
+    /// Rows for the steps of `repeat:` bodies, taken by the test loop after the repeat's own.
+    inner_rows: Vec<StepResult>,
     /// This test left the suite's app on purpose (openLink/goto, another
     /// app's launchApp, the home key) and hasn't launched it since: a
     /// negative check off-app is then expected (D-2).
@@ -378,6 +380,7 @@ impl<'a> TestExecutor<'a> {
             suite_file: None,
             step_app_in_front: None,
             when_decided: HashMap::new(),
+            inner_rows: Vec::new(),
             app_switched: false,
             step_sync_before: None,
             held_shots: Vec::new(),
@@ -701,6 +704,7 @@ impl<'a> TestExecutor<'a> {
         self.captured.clear();
         self.liveness_seen = None;
         self.when_decided.clear();
+        self.inner_rows.clear();
         self.sticky_crash = None;
         // Nothing found by an earlier test describes this one's screen.
         self.selector_engine.invalidate_cache();
@@ -874,6 +878,7 @@ impl<'a> TestExecutor<'a> {
             // that flow is skipped (M2). A lost device, a crashed app or a
             // step the watchdog cut off (a wedged device, m3) is not the
             // step's to forgive.
+            step_results.append(&mut self.inner_rows);
             let block = if step.modifiers.optional {
                 None
             } else {
@@ -1691,25 +1696,47 @@ impl<'a> TestExecutor<'a> {
                     continue;
                 }
                 let deadline = self.step_deadline(body);
+                let name = action_name(&body.action);
+                let tag = format!("repeat {round}, step {}", k + 1);
+                let marks = (self.warnings.len(), self.selector_engine.heal_notes().len());
+                let began = Instant::now();
+                self.trace.begin_step(
+                    index,
+                    format!("{} ({tag})", step_label(&body.action)),
+                    action_selector(&body.action).cloned(),
+                );
                 let run = Box::pin(self.execute_step(body, device_id, app_id, index));
-                let failure = match tokio::time::timeout(deadline, run).await {
-                    Ok(Ok(r)) if r.status != StepStatus::Failed => continue,
-                    Ok(Ok(r)) => AtalantaError::StepFailed {
-                        kind: atalanta_common::ErrorKind::AssertionFailed,
-                        crashed: false,
-                        message: r.error_message.unwrap_or_default(),
-                    },
-                    Ok(Err(e)) => e,
+                let (mut row, failure) = match tokio::time::timeout(deadline, run).await {
+                    Ok(Ok(r)) if r.status != StepStatus::Failed => (r, None),
+                    Ok(Ok(r)) => {
+                        let f = AtalantaError::StepFailed {
+                            kind: atalanta_common::ErrorKind::AssertionFailed,
+                            crashed: false,
+                            message: r.error_message.clone().unwrap_or_default(),
+                        };
+                        (r, Some(f))
+                    }
+                    Ok(Err(e)) => (self.failed_row(body, index, began, &e), Some(e)),
                     Err(_) => {
                         self.restore_step_overrides();
-                        AtalantaError::StepFailed {
+                        let e = AtalantaError::StepFailed {
                             kind: atalanta_common::ErrorKind::Timeout,
                             crashed: false,
                             message: format!("timed out after {} ms", deadline.as_millis()),
-                        }
+                        };
+                        (self.failed_row(body, index, began, &e), Some(e))
                     }
                 };
-                let name = action_name(&body.action);
+                row.action_name = format!("{name} ({tag})");
+                let forgiven = failure.is_some()
+                    && (body.modifiers.optional || !body.modifiers.optional_flows.is_empty());
+                if forgiven {
+                    row.status = StepStatus::Passed;
+                    row.action_name.push_str(" (optional, failed)");
+                }
+                self.trace_step_end(device_id, &row, marks).await;
+                self.inner_rows.push(row);
+                let Some(failure) = failure else { continue };
                 if body.modifiers.optional {
                     self.warnings
                         .push(format!("optional step {name} in repeat failed: {failure}"));
@@ -1726,6 +1753,26 @@ impl<'a> TestExecutor<'a> {
                     });
                 }
             }
+        }
+    }
+
+    fn failed_row(
+        &self,
+        step: &Step,
+        index: usize,
+        started: Instant,
+        e: &AtalantaError,
+    ) -> StepResult {
+        StepResult {
+            step_index: index,
+            action_name: action_name(&step.action),
+            status: StepStatus::Failed,
+            duration: started.elapsed(),
+            screenshot: None,
+            error_message: Some(located(step, e)),
+            resource_delta: None,
+            settle_ms: None,
+            source: step.source.clone(),
         }
     }
 

@@ -23,11 +23,29 @@ pub struct Mark {
     pub column: usize,
 }
 
+/// A step's start, and the starts of the steps inside it (a `repeat` body).
+#[derive(Debug, Clone)]
+pub struct StepLocation {
+    pub at: Mark,
+    pub body: Vec<StepLocation>,
+}
+
 /// A test or flow and the start of each of its steps, in file order.
 #[derive(Debug, Clone, Default)]
 pub struct ItemLocation {
     pub at: Option<Mark>,
-    pub steps: Vec<Mark>,
+    pub steps: Vec<StepLocation>,
+}
+
+fn step_location(step: &Node) -> StepLocation {
+    StepLocation {
+        at: step.mark(),
+        body: step
+            .get("repeat")
+            .and_then(|r| r.get("steps"))
+            .map(|s| s.items().iter().map(step_location).collect())
+            .unwrap_or_default(),
+    }
 }
 
 /// Locations for one suite file.
@@ -57,7 +75,7 @@ pub fn locate(yaml: &str) -> Option<SuiteLocations> {
                         at: Some(item.mark()),
                         steps: item
                             .get("steps")
-                            .map(|s| s.items().iter().map(Node::mark).collect())
+                            .map(|s| s.items().iter().map(step_location).collect())
                             .unwrap_or_default(),
                     })
                     .collect()
@@ -256,15 +274,27 @@ tests:
         let loc = locate(yaml).unwrap();
         assert_eq!(loc.flows.len(), 1);
         assert_eq!(loc.flows[0].at.unwrap().line, 4);
-        assert_eq!(loc.flows[0].steps[0].line, 6);
+        assert_eq!(loc.flows[0].steps[0].at.line, 6);
         assert_eq!(loc.tests.len(), 2);
         assert_eq!(loc.tests[0].at.unwrap().line, 8);
-        let lines: Vec<usize> = loc.tests[0].steps.iter().map(|m| m.line).collect();
+        let lines: Vec<usize> = loc.tests[0].steps.iter().map(|m| m.at.line).collect();
         assert_eq!(lines, vec![10, 11, 13]);
         assert_eq!(loc.tests[1].at.unwrap().line, 14);
         assert_eq!(loc.tests[1].steps.len(), 2);
-        assert!(loc.tests[1].steps.iter().all(|m| m.line == 16));
-        assert_eq!(loc.tests[0].steps[1].column, 9);
+        assert!(loc.tests[1].steps.iter().all(|m| m.at.line == 16));
+        assert_eq!(loc.tests[0].steps[1].at.column, 9);
+    }
+
+    #[test]
+    fn the_steps_of_a_repeat_get_their_lines() {
+        let loc = locate(
+            "tests:\n  - name: a\n    steps:\n      - repeat:\n          times: 2\n          steps:\n            - tap: x\n            - repeat:\n                times: 2\n                steps:\n                  - tap: y\n",
+        )
+        .unwrap();
+        let repeat = &loc.tests[0].steps[0];
+        let lines: Vec<usize> = repeat.body.iter().map(|s| s.at.line).collect();
+        assert_eq!(lines, [7, 8]);
+        assert_eq!(repeat.body[1].body[0].at.line, 11);
     }
 
     #[test]
@@ -284,7 +314,7 @@ tests:
       - tap: { text: ok }
 ";
         let loc = locate(yaml).unwrap();
-        let lines: Vec<usize> = loc.tests[0].steps.iter().map(|m| m.line).collect();
+        let lines: Vec<usize> = loc.tests[0].steps.iter().map(|m| m.at.line).collect();
         assert_eq!(lines, vec![5, 10, 12]);
     }
 

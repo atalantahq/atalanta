@@ -320,7 +320,11 @@ impl TraceRecorder {
         if !self.enabled() {
             return None;
         }
-        self.steps.last_mut()
+        let open = self.steps.iter().rposition(|s| s.status.is_none());
+        match open {
+            Some(i) => self.steps.get_mut(i),
+            None => self.steps.last_mut(),
+        }
     }
 
     /// Keep a tree the step read; stored once per content.

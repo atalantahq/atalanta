@@ -227,7 +227,7 @@ tests:
 - `while:` takes the same condition as `when:`, checked before each round; the loop ends when it no longer holds. If it still holds after 100 rounds, the step fails. Give `times` as well to stop there without failing.
 - With both, the loop ends at whichever comes first, as Maestro's `repeat` does.
 - The repeat step's `timeoutMs` is the whole loop's budget (default 5 minutes). When it runs out, the step fails and says after how many rounds.
-- A failing step inside fails the repeat, naming the round and the step; `optional: true` on it makes that a warning. The steps inside appear in reports as part of the one repeat step.
+- A failing step inside fails the repeat, naming the round and the step; `optional: true` on it makes that a warning. Each step inside gets its own row in the reports and the trace (`tap (repeat 2, step 1)`), with its line in the suite file, ahead of the row for the repeat step itself.
 
 ## Natural-language steps
 

@@ -3954,8 +3954,36 @@ async fn a_failing_body_step_fails_the_repeat_and_names_where() {
     assert_eq!(r.status, TestStatus::Failed);
     let msg = r.error_message.unwrap();
     assert!(msg.contains("iteration 1, step 2 (tap"), "{msg}");
-    assert_eq!(r.steps[1].status, StepStatus::Skipped);
+    let rows: Vec<_> = r
+        .steps
+        .iter()
+        .map(|s| (s.action_name.as_str(), s.status))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("tap (repeat 1, step 1)", StepStatus::Passed),
+            ("tap (repeat 1, step 2)", StepStatus::Failed),
+            ("repeat", StepStatus::Failed),
+            ("tap", StepStatus::Skipped),
+        ]
+    );
     assert_eq!(driver.taps.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn each_body_step_of_a_repeat_gets_a_row_with_its_source() {
+    let driver = ScriptDriver::new(vec![node("a", "Add", 0)]);
+    let mut body = step(tap("Add"));
+    body.source = Some(atalanta_common::SourcePos::new("s.yaml", 7, 5));
+    let r = run(&driver, 1000, vec![repeat(Some(2), None, vec![body])]).await;
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    let rows: Vec<_> = r.steps.iter().map(|s| s.action_name.as_str()).collect();
+    assert_eq!(
+        rows,
+        ["tap (repeat 1, step 1)", "tap (repeat 2, step 1)", "repeat"]
+    );
+    assert_eq!(r.steps[1].source.as_ref().unwrap().line, 7);
 }
 
 #[tokio::test]

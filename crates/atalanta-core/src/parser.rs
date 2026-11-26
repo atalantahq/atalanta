@@ -12,7 +12,7 @@ use atalanta_common::{
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-use crate::source_map::{self, ItemLocation, SuiteLocations};
+use crate::source_map::{self, ItemLocation, StepLocation, SuiteLocations};
 
 /// YAML files that sit next to suites but aren't suites: the impact map
 /// and the quarantine list (read from the suite's folder by default).
@@ -203,8 +203,25 @@ fn located_steps(steps: Vec<DslStep>, loc: &ItemLocation, file: &str) -> Vec<Ste
     steps
         .into_iter()
         .enumerate()
-        .map(|(i, s)| s.into_step(marks.and_then(|m| m.get(i)).map(|m| pos(file, *m))))
+        .map(|(i, s)| {
+            let mut step = s.into_step(None);
+            if let Some(at) = marks.and_then(|m| m.get(i)) {
+                stamp_step(&mut step, at, file);
+            }
+            step
+        })
         .collect()
+}
+
+fn stamp_step(step: &mut Step, loc: &StepLocation, file: &str) {
+    step.source = Some(pos(file, loc.at));
+    if let Action::Repeat { steps, .. } = &mut step.action {
+        if steps.len() == loc.body.len() {
+            for (inner, at) in steps.iter_mut().zip(&loc.body) {
+                stamp_step(inner, at, file);
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -1675,6 +1692,20 @@ struct InputRawDsl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_steps_of_a_repeat_carry_their_lines() {
+        let yaml = "appId: x\ntests:\n  - name: t\n    steps:\n      - repeat:\n          times: 2\n          steps:\n            - tap: { text: A }\n            - tap: { text: B }\n";
+        let (suite, _) = parse_located(yaml, "s.yaml").unwrap();
+        let Action::Repeat { steps, .. } = &suite.tests[0].steps[0].action else {
+            panic!()
+        };
+        let lines: Vec<usize> = steps
+            .iter()
+            .map(|s| s.source.as_ref().unwrap().line)
+            .collect();
+        assert_eq!(lines, [8, 9]);
+    }
 
     /// W3: `web.parallelMode` takes `contexts` or `processes`; anything
     /// else is a parse error, not a silent default.
