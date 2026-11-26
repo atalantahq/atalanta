@@ -149,7 +149,7 @@ Atalanta's YAML takes ideas from Maestro, so moving over is short: `atalanta mig
 
 - Pre-1.0: minor releases can change behaviour. Tested on 100+ real Android devices and multiple iPhones; [STATUS.md](docs/STATUS.md) lists specifics.
 - Windows is not supported. WSL2 works as Linux.
-- Web tests run on Chrome and Chromium only.
+- Web tests run on Chrome and Chromium; Firefox (`web.browser: firefox`) is new and partial.
 
 ## FAQ
 
