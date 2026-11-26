@@ -64,9 +64,13 @@ Each feature has one of four states:
 | Feature | State | Not yet verified |
 |---|---|---|
 | WebDriverAgent driver | Verified; Hardware (iPhone 12) | — |
+| A WebView page that never finishes loading | Verified (iOS 26 simulator, `tests/apps/ios-testbed`, both runners) | A real iPhone |
+| App container lookups cached per install | Verified (iOS 26 simulator, 40 suite runs) | — |
 | AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included); built, signed and launched on an iPhone 12 over Wi-Fi | A full suite on a real iPhone (blocked on Enable UI Automation) |
 | Real iPhones over USB | Hardware (iPhone 12) | — |
 | Real iPhones over Wi-Fi (`ios.allowWifiRunner`) | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
+| Typed text read back on real iPhones (the Xcode 27 text-entry regression) | Host tests against a fake WebDriverAgent that drops characters | A real iPhone on Xcode 27 |
+| `doctor` checks per real iPhone (Developer Mode, USB or Wi-Fi-only pairing) | Host tests with a fake `devicectl` | A real iPhone |
 | Crash detection on real iPhones | Host tests | Any phone |
 | Tap checks (`ios.verifyTap`) | Verified | A real iPhone |
 | Content under sheets, popovers and alerts | Hardware (iPhone 12, SwiftUI page sheet) | Popovers and in-app alerts |
