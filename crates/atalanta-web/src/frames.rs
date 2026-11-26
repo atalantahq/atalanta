@@ -837,6 +837,36 @@ impl Frames {
     /// (review-i2 M1). The frame's own hit test can't see the page.
     pub async fn intruder(&self, key: u64, x: f64, y: f64) -> Result<Option<String>> {
         let owners = self.owners(key).await?;
+        self.hit_through(&owners, x, y).await
+    }
+
+    /// The innermost frame a pointer at (`x`, `y`, top-page px) reaches.
+    pub async fn frame_at(&self, x: f64, y: f64) -> Option<u64> {
+        let mut best: Option<(u64, usize)> = None;
+        for key in self.keys() {
+            let Ok(owners) = self.owners(key).await else {
+                continue;
+            };
+            if matches!(self.hit_through(&owners, x, y).await, Ok(None))
+                && best.is_none_or(|(_, depth)| owners.len() > depth)
+            {
+                best = Some((key, owners.len()));
+            }
+        }
+        best.map(|(key, _)| key)
+    }
+
+    /// The id [`crate::cdp::Tab::call_near`] runs in frame `key`'s document by.
+    pub fn doc_id(key: u64) -> String {
+        format!("{FRAME_ID_MARK}{key}/")
+    }
+
+    async fn hit_through(
+        &self,
+        owners: &[(String, Value, (f64, f64))],
+        x: f64,
+        y: f64,
+    ) -> Result<Option<String>> {
         // From the top page down; `o`: where the current document's
         // viewport starts in the top page's.
         let mut o = (0.0, 0.0);
