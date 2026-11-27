@@ -44,6 +44,10 @@ Each feature has one of four states:
 | Steps inside `repeat:` reported one row each with their source line (JSON, JUnit, trace, HTML report, `failures.md`); the platform check looks inside `repeat:`; a Maestro workspace's `config.yaml` is skipped in a folder run | Verified (headless Chrome) | Android and iOS |
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
+| `setLocation` | iOS simulator (iOS 26, the testbed's Device screen read it back) and headless Chrome | Android emulator (host tests only); real devices are not supported |
+| `setAppearance` | iOS simulator and headless Chrome | Android (host tests only); a real iPhone is not supported |
+| `setLocale` | iOS simulator (the app relaunches in the locale) and headless Chrome | Android 13+ (host tests only) |
+| `setOrientation` | iOS simulator with both runners, and headless Chrome | Android (host tests only) |
 | `validate`, `doctor`, `init` | Verified | — |
 | `init` with no device or no app in front: a menu offering the web example | Host tests (scripted input and a fake adb); the web command itself run on headless Chrome | The menu in a real terminal |
 | `doctor` hints for the iOS Team ID and for Command Line Tools without Xcode | Host tests with fake tools | A real iPhone |
