@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use atalanta_common::{
     validate_launch_arg_name, validate_locale_tag, Action, Appearance, AtalantaError, Direction,
-    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, Orientation, Platform, Result, Selector,
-    SourcePos, Step, SuiteConfig, SuiteResult, TestCase, TestSuite,
+    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, NetworkState, Orientation, Platform, Result,
+    Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase, TestSuite,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -550,6 +550,7 @@ pub const ACTION_KEYS: &[&str] = &[
     "setClipboard",
     "assertClipboard",
     "sendPush",
+    "setNetwork",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1115,6 +1116,10 @@ where
                 app_id: v.app_id,
                 payload: v.payload,
             })
+        }
+        "setNetwork" => {
+            let state: NetworkState = map.next_value()?;
+            Ok(Action::SetNetwork { state })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3368,6 +3373,26 @@ tests:
         assert!(one_step("sendPush: { payload: hi }").is_err());
         // Unknown keys are rejected.
         assert!(one_step("sendPush: { payload: { aps: {} }, bogus: 1 }").is_err());
+    }
+
+    #[test]
+    fn set_network_parses_scalar_only() {
+        use atalanta_common::{Action, NetworkState};
+        assert_eq!(
+            one_step("setNetwork: offline").unwrap(),
+            Action::SetNetwork {
+                state: NetworkState::Offline
+            }
+        );
+        assert_eq!(
+            one_step("setNetwork: online").unwrap(),
+            Action::SetNetwork {
+                state: NetworkState::Online
+            }
+        );
+        let err = one_step("setNetwork: airplane").unwrap_err().to_string();
+        assert!(err.contains("online") && err.contains("offline"), "{err}");
+        assert!(one_step("setNetwork: { state: offline }").is_err());
     }
 
     #[test]

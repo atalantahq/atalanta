@@ -444,6 +444,17 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// `setNetwork`: Android and Chrome.
+    async fn set_network(
+        &self,
+        _device_id: &str,
+        _state: crate::types::NetworkState,
+    ) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setNetwork isn't supported on this platform".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

@@ -385,6 +385,20 @@ browser have no equivalent, so the step is unsupported there.
         alert: { title: "Order shipped", body: "Track it" }
 ```
 
+`setNetwork: offline` takes the device off the network and `setNetwork: online` brings it back. On Android it
+switches Wi-Fi and mobile data off (`svc wifi`/`svc data`); adb keeps working over USB or the emulator's pipe. In Chrome
+it emulates an offline network for the current tab, and `mockRequest` rules still answer. The state belongs to the
+device, not the test: it outlasts a failed test, so end the test with `setNetwork: online` and, for a test that may
+fail midway, start the next one with it too. iOS can't do it: a simulator uses the Mac's network, and a real iPhone's
+radios can't be switched from the host.
+
+```yaml
+- setNetwork: offline
+- tap: { text: "Refresh" }
+- assertVisible: { text: "You're offline" }
+- setNetwork: online
+```
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

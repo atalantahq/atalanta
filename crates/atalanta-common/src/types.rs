@@ -490,6 +490,23 @@ impl Orientation {
     }
 }
 
+/// What `setNetwork` switches the device's network to.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NetworkState {
+    Online,
+    Offline,
+}
+
+impl std::fmt::Display for NetworkState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            NetworkState::Online => "online",
+            NetworkState::Offline => "offline",
+        })
+    }
+}
+
 /// Hardware/soft keys that can be pressed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -850,6 +867,10 @@ pub enum Action {
     SendPush {
         app_id: String,
         payload: serde_json::Value,
+    },
+    /// Switch the device's network off or back on (`setNetwork`).
+    SetNetwork {
+        state: NetworkState,
     },
     Wait {
         ms: u64,

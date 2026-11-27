@@ -1059,6 +1059,16 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn set_network(&self, device_id: &str, state: crate::types::NetworkState) -> Result<()> {
+        let did = device_id.to_string();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let inner = self.inner.clone();
+            async move { inner.set_network(&did, state).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1332,6 +1342,9 @@ mod tests {
             Ok("clipboard content".into())
         }
         async fn send_push(&self, _: &str, _: &str, _: &Value) -> Result<()> {
+            Ok(())
+        }
+        async fn set_network(&self, _: &str, _: crate::types::NetworkState) -> Result<()> {
             Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
@@ -1750,6 +1763,16 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn set_network_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(not_found));
+        let d = ResilientDriver::new(inner.clone());
+        d.set_network("d", crate::types::NetworkState::Offline)
+            .await
+            .unwrap();
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 

@@ -118,6 +118,7 @@ pub(crate) fn action_name(action: &Action) -> String {
         Action::AssertClipboard { text } => format!("assertClipboard({text})"),
         Action::SendPush { app_id, .. } if app_id.is_empty() => "sendPush(app)".to_string(),
         Action::SendPush { app_id, .. } => format!("sendPush({app_id})"),
+        Action::SetNetwork { state } => format!("setNetwork({state})"),
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

@@ -10,7 +10,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use atalanta_common::{AtalantaError, PlatformDriver, Selector};
+use atalanta_common::{AtalantaError, NetworkState, PlatformDriver, Selector};
 use common::{driver, find, serve, text, wait_text};
 
 const DISABLED: &str = r#"<!doctype html><html><body>
@@ -779,5 +779,25 @@ async fn set_orientation_swaps_the_viewport() {
         .await
         .unwrap();
     assert_eq!(d.screen_size("web").await.unwrap(), (w, h));
+    d.cleanup().await;
+}
+
+/// `setNetwork: offline` takes the tab off the network and `online` brings it back.
+#[tokio::test]
+async fn set_network_takes_the_tab_offline_and_back() {
+    require_chrome!();
+    let base = serve(&[("/g.html", GEO), ("/ping", "pong")]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{base}/g.html"), false)
+        .await
+        .unwrap();
+    let probe = "fetch('/ping', { cache: 'no-store' }).then(r => r.text(), () => 'failed')\
+                 .then(t => JSON.stringify([navigator.onLine, t]))";
+    d.set_network("web", NetworkState::Offline).await.unwrap();
+    let got = d.debug_eval_main(probe).await.unwrap();
+    assert_eq!(got.as_str().unwrap(), r#"[false,"failed"]"#);
+    d.set_network("web", NetworkState::Online).await.unwrap();
+    let got = d.debug_eval_main(probe).await.unwrap();
+    assert_eq!(got.as_str().unwrap(), r#"[true,"pong"]"#);
     d.cleanup().await;
 }

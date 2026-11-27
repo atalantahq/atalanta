@@ -799,7 +799,8 @@ fn interpolate_action(
         | Action::SetLocation { .. }
         | Action::SetAppearance { .. }
         | Action::SetOrientation { .. }
-        | Action::AssertClipboard { .. } => {}
+        | Action::AssertClipboard { .. }
+        | Action::SetNetwork { .. } => {}
         Action::SetLocale { locale } => *locale = f(locale)?,
         Action::SetClipboard { text } => *text = f(text)?,
         Action::SendPush { app_id, payload } => {

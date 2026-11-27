@@ -2260,6 +2260,28 @@ impl atalanta_common::PlatformDriver for WebDriver {
         page.press_key(key_str).await
     }
 
+    // emulateNetworkConditions is deprecated for emulateNetworkConditionsByRule plus
+    // overrideNetworkState, which older Chromes don't have; the old command still sets both.
+    #[allow(deprecated)]
+    async fn set_network(
+        &self,
+        device_id: &str,
+        state: atalanta_common::NetworkState,
+    ) -> Result<()> {
+        use chromiumoxide::cdp::browser_protocol::network::{
+            EmulateNetworkConditionsParams, EnableParams,
+        };
+        let page = self.page_handle(device_id).await?;
+        // The emulation applies only while the Network domain is on.
+        page.exec(EnableParams::default()).await?;
+        let offline = state == atalanta_common::NetworkState::Offline;
+        page.exec(EmulateNetworkConditionsParams::new(
+            offline, 0.0, -1.0, -1.0,
+        ))
+        .await?;
+        Ok(())
+    }
+
     async fn set_location(&self, device_id: &str, latitude: f64, longitude: f64) -> Result<()> {
         use chromiumoxide::cdp::browser_protocol::browser::{
             PermissionDescriptor, PermissionSetting, SetPermissionParams,

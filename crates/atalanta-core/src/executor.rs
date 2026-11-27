@@ -2083,6 +2083,7 @@ fn is_mutating(action: &Action) -> bool {
             | Action::SetOrientation { .. }
             | Action::SetClipboard { .. }
             | Action::SendPush { .. }
+            | Action::SetNetwork { .. }
     )
 }
 

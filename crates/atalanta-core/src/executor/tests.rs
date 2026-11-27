@@ -306,6 +306,7 @@ struct ScriptDriver {
     clipboard_value: Mutex<Option<String>>,
     /// Every `send_push` call, with the (app_id, payload).
     send_push_calls: Mutex<Vec<(String, serde_json::Value)>>,
+    set_network_calls: Mutex<Vec<atalanta_common::NetworkState>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -372,6 +373,7 @@ impl ScriptDriver {
             set_clipboard_calls: Mutex::new(Vec::new()),
             clipboard_value: Mutex::new(None),
             send_push_calls: Mutex::new(Vec::new()),
+            set_network_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -731,6 +733,10 @@ impl PlatformDriver for ScriptDriver {
             .lock()
             .unwrap()
             .push((app_id.to_string(), payload.clone()));
+        Ok(())
+    }
+    async fn set_network(&self, _: &str, state: atalanta_common::NetworkState) -> Result<()> {
+        self.set_network_calls.lock().unwrap().push(state);
         Ok(())
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
@@ -6121,6 +6127,35 @@ async fn send_push_step() {
             "app".to_string(),
             serde_json::json!({ "aps": { "alert": "Hi" } })
         )]
+    );
+}
+
+#[tokio::test]
+async fn set_network_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![
+                step(Action::SetNetwork {
+                    state: atalanta_common::NetworkState::Offline,
+                }),
+                step(Action::SetNetwork {
+                    state: atalanta_common::NetworkState::Online,
+                }),
+            ]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_network_calls.lock().unwrap().as_slice(),
+        &[
+            atalanta_common::NetworkState::Offline,
+            atalanta_common::NetworkState::Online
+        ]
     );
 }
 

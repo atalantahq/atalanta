@@ -365,6 +365,9 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             {
                 Can::Never("sendPush works only on an iOS simulator")
             }
+            Action::SetNetwork { .. } if headless || platform == Some(Platform::Ios) => {
+                Can::Never("setNetwork works only on Android and in Chrome: an iOS simulator uses the Mac's network")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -390,6 +393,7 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::SetClipboard { .. }
             | Action::AssertClipboard { .. }
             | Action::SendPush { .. }
+            | Action::SetNetwork { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -752,7 +756,8 @@ fn validate_step(
         | Action::SetOrientation { .. }
         | Action::SetClipboard { .. }
         | Action::AssertClipboard { .. }
-        | Action::SendPush { .. } => {}
+        | Action::SendPush { .. }
+        | Action::SetNetwork { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()

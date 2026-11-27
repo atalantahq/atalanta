@@ -2241,6 +2241,24 @@ impl PlatformDriver for AndroidDriver {
             .map(|_| ())
     }
 
+    async fn set_network(
+        &self,
+        device_id: &str,
+        state: atalanta_common::NetworkState,
+    ) -> Result<()> {
+        let verb = match state {
+            atalanta_common::NetworkState::Online => "enable",
+            atalanta_common::NetworkState::Offline => "disable",
+        };
+        self.adb
+            .run_device(
+                device_id,
+                &["shell", &format!("svc wifi {verb}; svc data {verb}")],
+            )
+            .await
+            .map(|_| ())
+    }
+
     async fn set_orientation(
         &self,
         device_id: &str,
@@ -3967,6 +3985,30 @@ mod app_id_tests {
             .unwrap_err();
         assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
         assert!(fake.calls("cmd").is_empty());
+    }
+
+    #[tokio::test]
+    async fn set_network_switches_wifi_and_data() {
+        let fake = FakeAdb::new("set-network");
+        fake.stub("svc", "");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        d.set_network("R58M12345", atalanta_common::NetworkState::Offline)
+            .await
+            .unwrap();
+        d.set_network("R58M12345", atalanta_common::NetworkState::Online)
+            .await
+            .unwrap();
+        assert_eq!(
+            fake.calls("svc"),
+            [
+                "SVC:[wifi][disable]",
+                "SVC:[data][disable]",
+                "SVC:[wifi][enable]",
+                "SVC:[data][enable]"
+            ],
+            "{}",
+            fake.log()
+        );
     }
 
     #[tokio::test]

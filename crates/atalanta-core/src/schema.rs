@@ -174,6 +174,10 @@ fn action_arg(action: &str) -> Value {
             }),
             &["payload"],
         ),
+        "setNetwork" => json!({
+            "type": "string",
+            "enum": ["offline", "online"]
+        }),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",
@@ -1004,6 +1008,7 @@ mod tests {
                 "setAppearance" => format!("{a}: dark"),
                 "setLocale" => format!("{a}: fr-FR"),
                 "setOrientation" => format!("{a}: portrait"),
+                "setNetwork" => format!("{a}: offline"),
                 "sendPush" => {
                     format!("{a}: {{ payload: {{ aps: {{ alert: \"Hi\" }}}}, appId: com.example.app }}")
                 }

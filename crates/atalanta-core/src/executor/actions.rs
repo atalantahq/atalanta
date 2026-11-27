@@ -40,6 +40,7 @@ impl<'a> TestExecutor<'a> {
                 | Action::SetClipboard { .. }
                 | Action::AssertClipboard { .. }
                 | Action::SendPush { .. }
+                | Action::SetNetwork { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -1014,6 +1015,7 @@ impl<'a> TestExecutor<'a> {
                 };
                 self.driver.send_push(device_id, id, payload).await
             }
+            Action::SetNetwork { state } => self.driver.set_network(device_id, *state).await,
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;
                 Ok(())

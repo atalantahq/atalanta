@@ -284,6 +284,12 @@ Argument: map: `appId`?, `payload`.
 - `appId` (string)
 - `payload` (map)
 
+### `setNetwork`
+
+Switch the device's network `offline` or back `online`; it stays so after the test: Android (Wi-Fi and mobile data), Chrome (the current tab).
+
+Argument: one of `offline`, `online`.
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

@@ -352,6 +352,9 @@ impl PlatformDriver for RoutingDriver {
     async fn send_push(&self, id: &str, app_id: &str, payload: &serde_json::Value) -> Result<()> {
         self.of(id)?.send_push(id, app_id, payload).await
     }
+    async fn set_network(&self, id: &str, state: atalanta_common::NetworkState) -> Result<()> {
+        self.of(id)?.set_network(id, state).await
+    }
     async fn tap_xy(&self, id: &str, x: i32, y: i32) -> Result<()> {
         self.of(id)?.tap_xy(id, x, y).await
     }

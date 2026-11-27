@@ -3263,6 +3263,11 @@ impl PlatformDriver for IosDriver {
             .push(device_id, app_id, payload.to_string().as_bytes())
             .await
     }
+    async fn set_network(&self, _: &str, _: atalanta_common::NetworkState) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setNetwork isn't supported on iOS: a simulator uses the Mac's network".into(),
+        ))
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
