@@ -2080,6 +2080,7 @@ fn is_mutating(action: &Action) -> bool {
             | Action::SetLocation { .. }
             | Action::SetAppearance { .. }
             | Action::SetLocale { .. }
+            | Action::SetOrientation { .. }
     )
 }
 

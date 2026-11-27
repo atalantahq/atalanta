@@ -257,6 +257,12 @@ The app's locale, a BCP 47 tag (`fr-FR`): iOS relaunches the app with it, Androi
 
 Argument: string.
 
+### `setOrientation`
+
+Rotate the screen to `portrait` or `landscape`: iOS, Android, Chrome (swaps the viewport).
+
+Argument: one of `portrait`, `landscape`.
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

@@ -1008,6 +1008,20 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn set_orientation(
+        &self,
+        device_id: &str,
+        orientation: crate::types::Orientation,
+    ) -> Result<()> {
+        let did = device_id.to_string();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let inner = self.inner.clone();
+            async move { inner.set_orientation(&did, orientation).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1269,6 +1283,9 @@ mod tests {
             Ok(())
         }
         async fn set_locale(&self, _: &str, _: &str, _: &str) -> Result<()> {
+            Ok(())
+        }
+        async fn set_orientation(&self, _: &str, _: crate::types::Orientation) -> Result<()> {
             Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
@@ -1627,6 +1644,21 @@ mod tests {
         }));
         let d = ResilientDriver::new(inner.clone());
         d.set_locale("d", "com.example.app", "fr-FR").await.unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn set_orientation_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(|| AtalantaError::AssertionFailed {
+            expected: "reachable".into(),
+            actual: "covered".into(),
+            selector: String::new(),
+            screenshot: None,
+        }));
+        let d = ResilientDriver::new(inner.clone());
+        d.set_orientation("d", crate::types::Orientation::Landscape)
+            .await
+            .unwrap();
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 

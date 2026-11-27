@@ -202,6 +202,9 @@ struct BrowserSession {
     /// DOM hierarchy cache with TTL.
     hierarchy_cache: Option<(Element, Instant)>,
     cache_ttl: Duration,
+    /// Emulated screen size, swapped by `setOrientation` and reported by
+    /// `screen_size`.
+    screen_size: (i32, i32),
 }
 
 /// Web browser driver implementing `PlatformDriver` via Chrome DevTools Protocol.
@@ -1230,7 +1233,14 @@ impl WebDriver {
         if !self.uses_contexts() {
             let chrome = self.start_chrome(device_id).await?;
             return match self.open_page(&chrome, None, device_id).await {
-                Ok((page, network, tabs)) => Ok(Self::session(chrome, None, page, network, tabs)),
+                Ok((page, network, tabs)) => Ok(Self::session(
+                    chrome,
+                    None,
+                    page,
+                    network,
+                    tabs,
+                    (self.config.width as i32, self.config.height as i32),
+                )),
                 Err(e) => {
                     chrome.close().await;
                     Err(e)
@@ -1264,9 +1274,14 @@ impl WebDriver {
             .open_page(&chrome, Some(context.clone()), device_id)
             .await
         {
-            Ok((page, network, tabs)) => {
-                Ok(Self::session(chrome, Some(context), page, network, tabs))
-            }
+            Ok((page, network, tabs)) => Ok(Self::session(
+                chrome,
+                Some(context),
+                page,
+                network,
+                tabs,
+                (self.config.width as i32, self.config.height as i32),
+            )),
             Err(e) => {
                 Self::dispose_context(&chrome, context).await;
                 Err(e)
@@ -1280,6 +1295,7 @@ impl WebDriver {
         page: Arc<Page>,
         network: crate::network::Network,
         tabs: TabWatch,
+        size: (i32, i32),
     ) -> BrowserSession {
         BrowserSession {
             chrome,
@@ -1290,6 +1306,7 @@ impl WebDriver {
             network,
             hierarchy_cache: None,
             cache_ttl: Duration::from_millis(1500),
+            screen_size: size,
         }
     }
 
@@ -2086,7 +2103,8 @@ impl atalanta_common::PlatformDriver for WebDriver {
     async fn swipe(&self, device_id: &str, direction: Direction) -> Result<()> {
         let page = self.page_handle(device_id).await?;
         if page.touch() {
-            let (from, to) = touch_stroke(self.config.width, self.config.height, direction);
+            let (w, h) = self.screen_size(device_id).await?;
+            let (from, to) = touch_stroke(w as u32, h as u32, direction);
             page.touch_drag(from, to).await?;
             tokio::time::sleep(Duration::from_millis(WHEEL_SETTLE_MS)).await;
             return Ok(());
@@ -2153,8 +2171,9 @@ impl atalanta_common::PlatformDriver for WebDriver {
             Direction::Left => (WHEEL_STEP, 0.0),
             Direction::Right => (-WHEEL_STEP, 0.0),
         };
-        let (w, h) = (f64::from(self.config.width), f64::from(self.config.height));
         let page = self.page_handle(device_id).await?;
+        let (w, h) = self.screen_size(device_id).await?;
+        let (w, h) = (f64::from(w), f64::from(h));
         page.wheel(w / 2.0, h / 2.0, dx, dy).await?;
         tokio::time::sleep(Duration::from_millis(WHEEL_SETTLE_MS)).await;
         Ok(())
@@ -2269,6 +2288,43 @@ impl atalanta_common::PlatformDriver for WebDriver {
         self.refresh_page(device_id).await
     }
 
+    async fn set_orientation(
+        &self,
+        device_id: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        use atalanta_common::Orientation;
+        use chromiumoxide::cdp::browser_protocol::emulation::{
+            ScreenOrientation, ScreenOrientationType, SetDeviceMetricsOverrideParams,
+        };
+        let page = self.page_handle(device_id).await?;
+        let (long, short) = (
+            self.config.width.max(self.config.height),
+            self.config.width.min(self.config.height),
+        );
+        let (w, h, r#type, angle) = match orientation {
+            Orientation::Portrait => (short, long, ScreenOrientationType::PortraitPrimary, 0),
+            Orientation::Landscape => (long, short, ScreenOrientationType::LandscapePrimary, 90),
+        };
+        let device = self.config.device;
+        let params = SetDeviceMetricsOverrideParams::builder()
+            .width(w)
+            .height(h)
+            .device_scale_factor(device.map_or(1.0, |d| d.dpr))
+            .mobile(device.is_some_and(|d| d.mobile))
+            .screen_orientation(ScreenOrientation { r#type, angle })
+            .build()
+            .map_err(|e| {
+                AtalantaError::Internal(anyhow::anyhow!("setDeviceMetricsOverride: {e}"))
+            })?;
+        page.exec(params).await?;
+        if let Some(s) = self.sessions.lock().await.get_mut(device_id) {
+            s.screen_size = (w as i32, h as i32);
+            s.hierarchy_cache = None;
+        }
+        Ok(())
+    }
+
     // ──────────────────────────────────────────────
     // Screen
     // ──────────────────────────────────────────────
@@ -2301,8 +2357,15 @@ impl atalanta_common::PlatformDriver for WebDriver {
         Ok(json_to_element(&v).unwrap_or_else(|| element.clone()))
     }
 
-    async fn screen_size(&self, _device_id: &str) -> Result<(i32, i32)> {
-        Ok((self.config.width as i32, self.config.height as i32))
+    async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)> {
+        Ok(self
+            .sessions
+            .lock()
+            .await
+            .get(device_id)
+            .map_or((self.config.width as i32, self.config.height as i32), |s| {
+                s.screen_size
+            }))
     }
 
     // ──────────────────────────────────────────────

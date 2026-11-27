@@ -160,6 +160,10 @@ fn action_arg(action: &str) -> Value {
             "type": "string",
             "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$"
         }),
+        "setOrientation" => json!({
+            "type": "string",
+            "enum": ["portrait", "landscape"]
+        }),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",
@@ -989,6 +993,7 @@ mod tests {
                 "setLocation" => format!("{a}: {{ latitude: 51.5, longitude: -0.1 }}"),
                 "setAppearance" => format!("{a}: dark"),
                 "setLocale" => format!("{a}: fr-FR"),
+                "setOrientation" => format!("{a}: portrait"),
                 _ => format!("{a}: \"tap the button\""),
             }
         };

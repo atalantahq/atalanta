@@ -406,6 +406,18 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// Set the device orientation (`setOrientation`): `portrait` or
+    /// `landscape`. Defaults to unsupported.
+    async fn set_orientation(
+        &self,
+        _device_id: &str,
+        _orientation: crate::types::Orientation,
+    ) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setOrientation isn't supported on this platform".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

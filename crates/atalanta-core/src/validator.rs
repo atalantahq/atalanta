@@ -352,6 +352,9 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             Action::SetLocale { .. } if headless => {
                 Can::Never("the headless driver can't set the locale")
             }
+            Action::SetOrientation { .. } if headless => {
+                Can::Never("the headless driver can't set the orientation")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -373,6 +376,7 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::SetLocation { .. }
             | Action::SetAppearance { .. }
             | Action::SetLocale { .. }
+            | Action::SetOrientation { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -731,7 +735,8 @@ fn validate_step(
         | Action::HideKeyboard
         | Action::SetLocation { .. }
         | Action::SetAppearance { .. }
-        | Action::SetLocale { .. } => {}
+        | Action::SetLocale { .. }
+        | Action::SetOrientation { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()

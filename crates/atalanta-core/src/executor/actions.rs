@@ -36,6 +36,7 @@ impl<'a> TestExecutor<'a> {
                 | Action::SetLocation { .. }
                 | Action::SetAppearance { .. }
                 | Action::SetLocale { .. }
+                | Action::SetOrientation { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -982,6 +983,9 @@ impl<'a> TestExecutor<'a> {
                 self.driver.set_appearance(device_id, *appearance).await
             }
             Action::SetLocale { locale } => self.driver.set_locale(device_id, app_id, locale).await,
+            Action::SetOrientation { orientation } => {
+                self.driver.set_orientation(device_id, *orientation).await
+            }
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;
                 Ok(())

@@ -1001,6 +1001,24 @@ impl WdaClient {
         Ok(size)
     }
 
+    /// Set the simulator's orientation via WDA's `/session/:id/orientation`.
+    pub async fn set_orientation(&self, orientation: atalanta_common::Orientation) -> Result<()> {
+        let value = match orientation {
+            atalanta_common::Orientation::Portrait => "PORTRAIT",
+            atalanta_common::Orientation::Landscape => "LANDSCAPE",
+        };
+        let url = format!("{}/orientation", self.session_url()?);
+        debug!(orientation = value, "WDA set orientation");
+        self.call(
+            self.client
+                .post(&url)
+                .json(&json!({ "orientation": value })),
+            "set orientation",
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// D-38 (`ios.verifyTap`): what AtalantaRunner says is drawn at
     /// (`x`, `y`), from XCTest's private hit test. `Ok(None)` when it can't
     /// say: WebDriverAgent has no such route, or the private API is

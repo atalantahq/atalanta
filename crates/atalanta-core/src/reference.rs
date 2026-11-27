@@ -40,6 +40,7 @@ pub fn action_doc(action: &str) -> &'static str {
         "setLocation" => "Set the device location the app sees (`latitude`, `longitude` in degrees): `adb emu geo fix` on Android, `xcrun simctl location set` on iOS simulators, a CDP geolocation override on web.",
         "setAppearance" => "Dark or light mode: iOS simulator, Android, Chrome.",
         "setLocale" => "The app's locale, a BCP 47 tag (`fr-FR`): iOS relaunches the app with it, Android 13+, Chrome (reloads the page).",
+        "setOrientation" => "Rotate the screen to `portrait` or `landscape`: iOS, Android, Chrome (swaps the viewport).",
         "pressKey" => "Press a key (`back`, `home`, `enter`, …).",
         "hideKeyboard" => "Hide the soft keyboard if one is showing (Android only for now: Escape, then Back if it stays up); a no-op when none is.",
         "wait" => "Sleep `ms` milliseconds. Prefer an assertion: it waits only as long as needed.",

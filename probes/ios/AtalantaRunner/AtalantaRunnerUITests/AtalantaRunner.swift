@@ -22,6 +22,7 @@
 //   POST /session/:id/wda/pressButton    { name: home }
 //   GET  [/session/:id]/screenshot       base64 PNG
 //   GET  /session/:id/window/size
+//   POST /session/:id/orientation        { orientation: PORTRAIT | LANDSCAPE }
 //   POST /session/:id/wda/apps/launch | terminate   { bundleId[, environment] }
 //   POST [/session/:id]/wda/apps/state  { bundleId } → XCUIApplication.State (1…4)
 //   POST /session/:id/url                { url }
@@ -326,6 +327,14 @@ final class Router {
         case ("GET", "window/size"):
             let f = activeApp().frame
             return .ok(["width": f.width, "height": f.height])
+        case ("POST", "orientation"):
+            let o = req.json["orientation"] as? String ?? ""
+            switch o {
+            case "PORTRAIT": XCUIDevice.shared.orientation = .portrait
+            case "LANDSCAPE": XCUIDevice.shared.orientation = .landscapeLeft
+            default: return .error(400, "invalid argument", "orientation must be PORTRAIT or LANDSCAPE")
+            }
+            return .ok(NSNull())
         case ("POST", "wda/apps/launch"):
             guard let b = req.json["bundleId"] as? String else {
                 return .error(400, "invalid argument", "bundleId required")

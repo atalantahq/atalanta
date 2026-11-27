@@ -364,6 +364,10 @@ locale lasts until the app is next launched without them. On Android 13 and late
 (`cmd locale set-app-locales`) and the app redraws in it. In Chrome it overrides `navigator.language`, Intl and the
 `Accept-Language` header, then reloads the page.
 
+`setOrientation: landscape` (or `portrait`) rotates the screen: Android (emulator or phone) locks the rotation with
+`settings put system user_rotation`; iOS rotates through the runner (`XCUIDevice.orientation`); Chrome swaps the
+viewport's width and height.
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

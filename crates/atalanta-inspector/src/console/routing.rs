@@ -336,6 +336,13 @@ impl PlatformDriver for RoutingDriver {
     async fn set_locale(&self, id: &str, app_id: &str, locale: &str) -> Result<()> {
         self.of(id)?.set_locale(id, app_id, locale).await
     }
+    async fn set_orientation(
+        &self,
+        id: &str,
+        orientation: atalanta_common::types::Orientation,
+    ) -> Result<()> {
+        self.of(id)?.set_orientation(id, orientation).await
+    }
     async fn tap_xy(&self, id: &str, x: i32, y: i32) -> Result<()> {
         self.of(id)?.tap_xy(id, x, y).await
     }

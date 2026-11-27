@@ -472,6 +472,24 @@ impl Appearance {
     }
 }
 
+/// What `setOrientation` turns the screen to.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    Portrait,
+    Landscape,
+}
+
+impl Orientation {
+    /// The step's YAML value: `portrait` or `landscape`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Orientation::Portrait => "portrait",
+            Orientation::Landscape => "landscape",
+        }
+    }
+}
+
 /// Hardware/soft keys that can be pressed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -815,6 +833,10 @@ pub enum Action {
     /// `accept-language` through CDP and reloads.
     SetLocale {
         locale: String,
+    },
+    /// Rotate the screen (`setOrientation`).
+    SetOrientation {
+        orientation: Orientation,
     },
     Wait {
         ms: u64,

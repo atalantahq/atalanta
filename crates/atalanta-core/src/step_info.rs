@@ -111,6 +111,9 @@ pub(crate) fn action_name(action: &Action) -> String {
             format!("setAppearance({})", appearance.as_str())
         }
         Action::SetLocale { locale } => format!("setLocale({locale})"),
+        Action::SetOrientation { orientation } => {
+            format!("setOrientation({})", orientation.as_str())
+        }
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

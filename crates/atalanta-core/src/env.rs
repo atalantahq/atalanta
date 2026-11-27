@@ -797,7 +797,8 @@ fn interpolate_action(
         | Action::Refresh
         | Action::HideKeyboard
         | Action::SetLocation { .. }
-        | Action::SetAppearance { .. } => {}
+        | Action::SetAppearance { .. }
+        | Action::SetOrientation { .. } => {}
         Action::SetLocale { locale } => *locale = f(locale)?,
         Action::Goto { url } => *url = f(url)?,
         Action::SaveState { name } | Action::RestoreState { name } => *name = f(name)?,

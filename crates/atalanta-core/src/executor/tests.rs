@@ -297,6 +297,8 @@ struct ScriptDriver {
     set_appearance_calls: Mutex<Vec<atalanta_common::Appearance>>,
     /// How often `set_locale` was called, with the locale tag.
     set_locale_calls: Mutex<Vec<String>>,
+    /// How often `set_orientation` was called, with the `Orientation`.
+    set_orientation_calls: Mutex<Vec<atalanta_common::Orientation>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -359,6 +361,7 @@ impl ScriptDriver {
             set_location_calls: Mutex::new(Vec::new()),
             set_appearance_calls: Mutex::new(Vec::new()),
             set_locale_calls: Mutex::new(Vec::new()),
+            set_orientation_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -688,6 +691,14 @@ impl PlatformDriver for ScriptDriver {
             .lock()
             .unwrap()
             .push(locale.to_string());
+        Ok(())
+    }
+    async fn set_orientation(
+        &self,
+        _: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        self.set_orientation_calls.lock().unwrap().push(orientation);
         Ok(())
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
@@ -1180,6 +1191,13 @@ impl PlatformDriver for HangingTap {
     async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
         self.0.set_locale(d, app_id, locale).await
     }
+    async fn set_orientation(
+        &self,
+        d: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        self.0.set_orientation(d, orientation).await
+    }
     async fn screenshot(&self, _: &str) -> Result<Vec<u8>> {
         std::future::pending().await
     }
@@ -1266,6 +1284,13 @@ impl PlatformDriver for CrashingTap {
     }
     async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
         self.0.set_locale(d, app_id, locale).await
+    }
+    async fn set_orientation(
+        &self,
+        d: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        self.0.set_orientation(d, orientation).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -1789,6 +1814,13 @@ impl PlatformDriver for CoveredUnlessForced {
     }
     async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
         self.0.set_locale(d, app_id, locale).await
+    }
+    async fn set_orientation(
+        &self,
+        d: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        self.0.set_orientation(d, orientation).await
     }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
@@ -4280,6 +4312,13 @@ impl PlatformDriver for StateKeeping {
     async fn set_locale(&self, d: &str, app_id: &str, locale: &str) -> Result<()> {
         self.0.set_locale(d, app_id, locale).await
     }
+    async fn set_orientation(
+        &self,
+        d: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        self.0.set_orientation(d, orientation).await
+    }
     async fn screenshot(&self, d: &str) -> Result<Vec<u8>> {
         self.0.screenshot(d).await
     }
@@ -5980,6 +6019,28 @@ async fn set_locale_step() {
     assert_eq!(
         driver.set_locale_calls.lock().unwrap().as_slice(),
         &["fr-FR".to_string()]
+    );
+}
+
+/// `setOrientation` reaches the driver with the orientation.
+#[tokio::test]
+async fn set_orientation_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetOrientation {
+                orientation: atalanta_common::Orientation::Landscape,
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_orientation_calls.lock().unwrap().as_slice(),
+        &[atalanta_common::Orientation::Landscape]
     );
 }
 

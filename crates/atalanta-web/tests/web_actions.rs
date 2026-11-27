@@ -754,3 +754,30 @@ async fn set_locale_overrides_accept_language() {
 
 const APPEARANCE: &str = "<!doctype html><html><body id='b'>appearance</body></html>";
 const LOCALE: &str = "<!doctype html><html><body id='b'>locale</body></html>";
+
+/// `setOrientation` swaps the viewport and `screen_size` follows it.
+#[tokio::test]
+async fn set_orientation_swaps_the_viewport() {
+    require_chrome!();
+    let base = serve(&[("/o.html", GEO)]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{base}/o.html"), false)
+        .await
+        .unwrap();
+    let (w, h) = d.screen_size("web").await.unwrap();
+    assert!(w > h, "{w}x{h}");
+    d.set_orientation("web", atalanta_common::Orientation::Portrait)
+        .await
+        .unwrap();
+    assert_eq!(d.screen_size("web").await.unwrap(), (h, w));
+    let inner = d
+        .debug_eval_main("[innerWidth, innerHeight, screen.orientation.type]")
+        .await
+        .unwrap();
+    assert_eq!(inner, serde_json::json!([h, w, "portrait-primary"]));
+    d.set_orientation("web", atalanta_common::Orientation::Landscape)
+        .await
+        .unwrap();
+    assert_eq!(d.screen_size("web").await.unwrap(), (w, h));
+    d.cleanup().await;
+}

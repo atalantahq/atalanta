@@ -39,7 +39,6 @@ const UNSUPPORTED_CONSTRUCTS: &[&str] = &[
     "setAirplaneMode",
     "toggleAirplaneMode",
     "clearKeychain",
-    "setOrientation",
     "setPermissions",
     "extractTextWithAI",
 ];
@@ -612,6 +611,13 @@ fn convert_steps(steps: &[Value], lines: &[usize], ctx: &mut Ctx) -> Vec<Value> 
         }
         if command == "setLocation" {
             match convert_set_location(&arg, line, ctx) {
+                Some(body) => out.extend(body),
+                None => *ctx.skipped += 1,
+            }
+            continue;
+        }
+        if command == "setOrientation" {
+            match convert_set_orientation(&arg, line, ctx) {
                 Some(body) => out.extend(body),
                 None => *ctx.skipped += 1,
             }
@@ -1922,6 +1928,38 @@ fn convert_set_location(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Vec<V
     )])
 }
 
+/// `setOrientation: PORTRAIT | LANDSCAPE | LANDSCAPE_LEFT | LANDSCAPE_RIGHT |
+/// UPSIDE_DOWN` → Atalanta's `setOrientation` (portrait/landscape). UPSIDE_DOWN
+/// has no portrait/landscape equivalent and is skipped with a warning.
+fn convert_set_orientation(arg: &Value, line: usize, ctx: &mut Ctx) -> Option<Vec<Value>> {
+    let o = arg
+        .as_str()
+        .or_else(|| arg.get("orientation").and_then(Value::as_str))?;
+    let orientation = match o.to_ascii_uppercase().as_str() {
+        "PORTRAIT" => "portrait",
+        "LANDSCAPE_LEFT" | "LANDSCAPE" | "LANDSCAPE_RIGHT" => "landscape",
+        "UPSIDE_DOWN" => {
+            ctx.issues.push(issue(
+                line,
+                Severity::Warning,
+                "setOrientation",
+                "setOrientation: UPSIDE_DOWN has no portrait/landscape equivalent; skipped",
+            ));
+            return None;
+        }
+        _ => {
+            let message = format!(
+                "unknown setOrientation value '{o}'; expected portrait or landscape; skipped"
+            );
+            ctx.issues
+                .push(issue(line, Severity::Warning, "setOrientation", &message));
+            return None;
+        }
+    };
+    warn_unused(arg, &["orientation"], line, "setOrientation", ctx);
+    Some(vec![step("setOrientation", Value::from(orientation))])
+}
+
 /// `text` as one word for a POSIX shell.
 fn sh_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
@@ -2139,54 +2177,6 @@ fn convert_device_command(
                 &["adb"],
                 "setAirplaneMode became `adb shell cmd connectivity airplane-mode` (Android 9+; \
                  iOS simulators have no airplane mode)"
-                    .into(),
-            )
-        }
-        "setOrientation" => {
-            let o = arg
-                .as_str()
-                .or_else(|| arg.get("orientation").and_then(Value::as_str))?;
-            let rotation = match o.to_ascii_uppercase().as_str() {
-                "PORTRAIT" => "0",
-                "LANDSCAPE_LEFT" | "LANDSCAPE" => "1",
-                "UPSIDE_DOWN" => "2",
-                "LANDSCAPE_RIGHT" => "3",
-                _ => return None,
-            };
-            (
-                vec![
-                    exec_step(
-                        &[
-                            "adb",
-                            "-s",
-                            dev,
-                            "shell",
-                            "settings",
-                            "put",
-                            "system",
-                            "accelerometer_rotation",
-                            "0",
-                        ],
-                        false,
-                    ),
-                    exec_step(
-                        &[
-                            "adb",
-                            "-s",
-                            dev,
-                            "shell",
-                            "settings",
-                            "put",
-                            "system",
-                            "user_rotation",
-                            rotation,
-                        ],
-                        false,
-                    ),
-                ],
-                &["adb"],
-                "setOrientation became `adb shell settings put system user_rotation` (Android \
-                 only: an iOS simulator can't be rotated from the command line)"
                     .into(),
             )
         }
@@ -3078,7 +3068,8 @@ mod tests {
             "{a}"
         );
         assert!(a.contains("\"keychain\""), "{a}");
-        assert!(a.contains("\"user_rotation\", \"1\""), "{a}");
+        assert!(a.contains("SetOrientation"), "{a}");
+        assert!(a.contains("Landscape"), "{a}");
         assert!(a.contains("\"airplane-mode\", \"enable\""), "{a}");
         assert!(a.contains("\"addmedia\"") && a.contains("cat.png"), "{a}");
         assert!(
@@ -3766,10 +3757,7 @@ mod tests {
             &result,
             "Unsupported Maestro construct 'toggleAirplaneMode'"
         ));
-        assert!(warned(
-            &result,
-            "Unsupported Maestro construct 'setOrientation'"
-        ));
+        assert!(warned(&result, "unknown setOrientation value 'SIDEWAYS'"));
     }
 
     #[test]

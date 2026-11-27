@@ -26,3 +26,13 @@ tests:
       - setLocale: fr-FR
       - tap: { id: "menu.Device" }
       - assertVisible: { id: "locale_value", text: "fr-FR" }
+
+  - name: set_orientation
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: {}
+      - tap: { id: "menu.Device" }
+      - setOrientation: landscape
+      - assertVisible: { id: "orientation_value", text: "landscape" }
+      - setOrientation: portrait
+      - assertVisible: { id: "orientation_value", text: "portrait" }

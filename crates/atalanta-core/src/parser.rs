@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use atalanta_common::{
     validate_launch_arg_name, validate_locale_tag, Action, Appearance, AtalantaError, Direction,
-    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, Platform, Result, Selector, SourcePos, Step,
-    SuiteConfig, SuiteResult, TestCase, TestSuite,
+    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, Orientation, Platform, Result, Selector,
+    SourcePos, Step, SuiteConfig, SuiteResult, TestCase, TestSuite,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -546,6 +546,7 @@ pub const ACTION_KEYS: &[&str] = &[
     "setLocation",
     "setAppearance",
     "setLocale",
+    "setOrientation",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1082,6 +1083,10 @@ where
             let v: String = map.next_value()?;
             validate_locale_tag(&v).map_err(de::Error::custom)?;
             Ok(Action::SetLocale { locale: v })
+        }
+        "setOrientation" => {
+            let v: Orientation = map.next_value()?;
+            Ok(Action::SetOrientation { orientation: v })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3259,6 +3264,32 @@ tests:
         );
         for bad in ["f", "\"fr FR\"", "1a-FR", "{ locale: fr-FR }"] {
             assert!(one_step(&format!("setLocale: {bad}")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn set_orientation_parses_scalar_only() {
+        use atalanta_common::{Action, Orientation};
+        assert_eq!(
+            one_step("setOrientation: portrait").unwrap(),
+            Action::SetOrientation {
+                orientation: Orientation::Portrait
+            }
+        );
+        assert_eq!(
+            one_step("setOrientation: landscape").unwrap(),
+            Action::SetOrientation {
+                orientation: Orientation::Landscape
+            }
+        );
+        // Only scalars are accepted.
+        assert!(one_step("setOrientation: { orientation: portrait }").is_err());
+        // Other words are rejected.
+        for bad in ["PORTRAIT", "landscape-left", "{ orientation: portrait }"] {
+            assert!(
+                one_step(&format!("setOrientation: {bad}")).is_err(),
+                "{bad}"
+            );
         }
     }
 

@@ -3213,6 +3213,23 @@ impl PlatformDriver for IosDriver {
         );
         self.launch_app_with(device_id, app_id, false, &args).await
     }
+
+    async fn set_orientation(
+        &self,
+        device_id: &str,
+        orientation: atalanta_common::Orientation,
+    ) -> Result<()> {
+        let conn = self.ready(device_id).await?;
+        conn.invalidate();
+        let set = conn
+            .wda
+            .lock()
+            .await
+            .client()
+            .set_orientation(orientation)
+            .await;
+        set
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
