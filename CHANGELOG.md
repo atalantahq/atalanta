@@ -46,6 +46,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Android: a crashed task is gone before the next launch, and SystemUI is asked for demo mode.
 - Android: the first read of a WebView waits once for its page.
 - Web: a click that lands before a cross-origin frame has painted is retried; `inputText` no longer types into nothing on a slow machine.
+- Web: Chrome profiles left in the temp dir by a killed run are removed the next time a browser starts.
 - The capability check looks inside a `repeat` body.
 - The HTML report opens each step inside a `repeat` in its own panel and numbers it `3.2`, and `failures.md` names the inner step the same way.
 

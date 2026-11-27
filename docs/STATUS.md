@@ -93,6 +93,7 @@ Each feature has one of four states:
 | Popups and new tabs, iframe banners, per-key typing | Verified (macOS) | Linux |
 | Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
 | A click on a cross-origin frame that has not painted yet: retried, and `inputText` fails instead of losing the text | Host tests and headless Chrome (macOS), including under load | A real payment page |
+| Chrome profiles left by a killed run are removed at the next start | Unit test (dead owner removed, live owner and recent dirs kept) | A real Chrome killed with SIGKILL |
 | Safari | Out of scope before 1.0 | — |
 
 ### Agents and AI
