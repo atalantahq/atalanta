@@ -702,6 +702,14 @@ impl<'a> TestExecutor<'a> {
         // or a shuffled order never sees another test's.
         self.http = None;
         self.captured.clear();
+        if self
+            .config
+            .captured_vars
+            .contains(crate::env::DEVICE_ID_VAR)
+        {
+            self.captured
+                .insert(crate::env::DEVICE_ID_VAR.to_string(), device_id.to_string());
+        }
         self.liveness_seen = None;
         self.when_decided.clear();
         self.inner_rows.clear();
