@@ -163,6 +163,7 @@ Measured on one Apple Silicon Mac with an Android 14 emulator and iOS 26 simulat
 | Android Settings smoke suite (6 steps) | 2–4 s per test |
 | Head to head with Maestro 2.3.0 (8-step Settings flow, whole CLI run, API 34 emulator, 12 rounds) | Atalanta 2.6 s median, Maestro 30.7 s median ([BENCHMARKS.md](BENCHMARKS.md)) |
 | iOS Settings smoke suite (5 steps) | About 7–8 s with the runner kept running (`ATALANTA_KEEP_WDA=1`), either runner; 11 s (AtalantaRunner) and 15 s (WebDriverAgent) when it has to start. Release build, iOS 26 simulator, 2026-11-26 |
+| Settle after a tap on iOS (Settings, iOS 26 simulator, WebDriverAgent) | General keeps changing for about 0.9 s after the tap returns: the push, the large title, a scroll indicator, then iOS 26 Settings adding and removing a search field and toolbar. About settles on Atalanta's 700 ms hold, about 0.15 s after the screen goes quiet. Nothing Atalanta counts as change by mistake. 2026-11-27 |
 | Cold runner build (Xcode 26) | AtalantaRunner 25 s; WebDriverAgent 47 s |
 | `atalanta --version`, `validate` | under 20 ms |
 | Peak memory, Android smoke run | about 15 MB |
