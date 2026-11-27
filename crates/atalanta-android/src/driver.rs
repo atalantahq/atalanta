@@ -2339,10 +2339,15 @@ impl PlatformDriver for AndroidDriver {
         device_id: &str,
         orientation: atalanta_common::Orientation,
     ) -> Result<()> {
-        let rotation = match orientation {
-            atalanta_common::Orientation::Portrait => 0,
-            atalanta_common::Orientation::Landscape => 1,
-        };
+        // user_rotation counts from the natural orientation, which is
+        // landscape on most tablets: there 1 is portrait.
+        let size = self
+            .adb
+            .run_device(device_id, &["shell", "wm size"])
+            .await?;
+        let (w, h) = crate::adb::parse_screen_size(&size);
+        let landscape = matches!(orientation, atalanta_common::Orientation::Landscape);
+        let rotation = if landscape == (w > h) { 0 } else { 1 };
         self.adb
             .run_device(
                 device_id,
@@ -4204,6 +4209,7 @@ mod app_id_tests {
     async fn set_orientation_locks_the_user_rotation() {
         let fake = FakeAdb::new("set-orientation");
         fake.stub("settings", "");
+        fake.stub("wm", "echo 'Physical size: 1080x2400'");
         let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
         d.set_orientation("R58M12345", atalanta_common::Orientation::Landscape)
             .await
@@ -4217,6 +4223,27 @@ mod app_id_tests {
             "{}",
             fake.log()
         );
+    }
+
+    #[tokio::test]
+    async fn set_orientation_counts_from_a_tablets_natural_landscape() {
+        let fake = FakeAdb::new("set-orientation-tablet");
+        fake.stub("settings", "");
+        fake.stub("wm", "echo 'Physical size: 2560x1600'");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        for (want, rotation) in [
+            (atalanta_common::Orientation::Landscape, "0"),
+            (atalanta_common::Orientation::Portrait, "1"),
+        ] {
+            d.set_orientation("emulator-5560", want).await.unwrap();
+            let calls = fake.calls("settings");
+            assert_eq!(
+                calls.last().unwrap(),
+                &format!("SETTINGS:[put][system][user_rotation][{rotation}]"),
+                "{}",
+                fake.log()
+            );
+        }
     }
 
     #[tokio::test]
