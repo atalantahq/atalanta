@@ -332,8 +332,26 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
         Some(Framework::ReactNative | Framework::Flutter)
     );
     let device = matches!(platform, Some(Platform::Android | Platform::Ios));
+    let firefox = !device
+        && !headless
+        && suite.config.web.as_ref().and_then(|w| w.browser)
+            == Some(atalanta_common::test_types::WebBrowser::Firefox);
     let can = |action: &Action| -> Can {
         match action {
+            Action::MockRequest { .. } if firefox => {
+                Can::Never("mockRequest is not supported on Firefox yet (web.browser: chromium)")
+            }
+            Action::SetLocation { .. }
+            | Action::SetAppearance { .. }
+            | Action::SetLocale { .. }
+            | Action::SetOrientation { .. }
+            | Action::SetClipboard { .. }
+            | Action::AssertClipboard { .. }
+            | Action::SetNetwork { .. }
+                if firefox =>
+            {
+                Can::Never("setLocation, setAppearance, setLocale, setOrientation, setNetwork and the clipboard steps are not supported on Firefox yet (web.browser: chromium)")
+            }
             Action::MockRequest { .. } if headless || device => {
                 Can::Never("mockRequest works only on the web")
             }
@@ -987,6 +1005,31 @@ mod tests {
             e.to_string().contains("mockRequest works only on the web"),
             "{e}"
         );
+    }
+
+    #[test]
+    fn firefox_refuses_the_chrome_only_steps_before_the_run() {
+        let suite = |browser: &str, body: &str| {
+            crate::parse_suite_from_str(&format!(
+                "appId: https://example.com\nconfig:\n  platform: web\n  web:\n    browser: {browser}\ntests:\n  - name: t\n    steps:\n      - {body}\n"
+            ))
+            .unwrap()
+        };
+        for body in [
+            "setLocation: { latitude: 1, longitude: 2 }",
+            "setAppearance: dark",
+            "setLocale: fr-FR",
+            "setOrientation: landscape",
+            "setClipboard: hi",
+            "assertClipboard: hi",
+            "setNetwork: offline",
+            "mockRequest: { url: /a, status: 200 }",
+        ] {
+            check_capabilities(&suite("chromium", body)).unwrap();
+            let e = check_capabilities(&suite("firefox", body)).unwrap_err();
+            assert!(e.to_string().contains("Firefox"), "{body}: {e}");
+        }
+        check_capabilities(&suite("firefox", "tap: { text: Add }")).unwrap();
     }
 
     #[test]
