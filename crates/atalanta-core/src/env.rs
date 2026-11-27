@@ -802,6 +802,10 @@ fn interpolate_action(
         | Action::AssertClipboard { .. } => {}
         Action::SetLocale { locale } => *locale = f(locale)?,
         Action::SetClipboard { text } => *text = f(text)?,
+        Action::SendPush { app_id, payload } => {
+            *app_id = f(app_id)?;
+            interpolate_json_strings(payload, f)?;
+        }
         Action::Goto { url } => *url = f(url)?,
         Action::SaveState { name } | Action::RestoreState { name } => *name = f(name)?,
         Action::AssertScreenshot {
@@ -823,6 +827,29 @@ fn interpolate_action(
                 interpolate_step_strings(step, f)?;
             }
         }
+    }
+    Ok(())
+}
+
+fn interpolate_json_strings(
+    v: &mut serde_json::Value,
+    f: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    match v {
+        serde_json::Value::String(s) => {
+            *s = f(s)?;
+        }
+        serde_json::Value::Object(map) => {
+            for (_, child) in map.iter_mut() {
+                interpolate_json_strings(child, f)?;
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items {
+                interpolate_json_strings(child, f)?;
+            }
+        }
+        serde_json::Value::Null | serde_json::Value::Number(_) | serde_json::Value::Bool(_) => {}
     }
     Ok(())
 }
@@ -1022,6 +1049,57 @@ mod tests {
                 assert_eq!(text, "testuser@example.com");
             }
             other => panic!("expected InputText, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn send_push_payload_strings_are_interpolated() {
+        use atalanta_common::{Action, Step, SuiteConfig, TestCase};
+
+        let mut suite = TestSuite {
+            app_id: "com.test".to_string(),
+            config: SuiteConfig::default(),
+            flows: vec![],
+            tests: vec![TestCase {
+                name: "t".to_string(),
+                tags: vec![],
+                isolated: false,
+                depends_on: vec![],
+                steps: vec![Step {
+                    action: Action::SendPush {
+                        app_id: "${APP}".to_string(),
+                        payload: serde_json::json!({
+                            "aps": { "alert": { "title": "Order shipped", "body": "${BODY}" } },
+                            "count": 1,
+                        }),
+                    },
+                    timeout_ms: None,
+                    settle: None,
+                    source: None,
+                    modifiers: Default::default(),
+                }],
+                description: None,
+                verify: None,
+            }],
+        };
+
+        interpolate_suite(
+            &mut suite,
+            &overrides(&[("APP", "com.test"), ("BODY", "Track it")]),
+        )
+        .unwrap();
+        match &suite.tests[0].steps[0].action {
+            Action::SendPush { app_id, payload } => {
+                assert_eq!(app_id, "com.test");
+                assert_eq!(
+                    *payload,
+                    serde_json::json!({
+                        "aps": { "alert": { "title": "Order shipped", "body": "Track it" } },
+                        "count": 1,
+                    })
+                );
+            }
+            other => panic!("expected SendPush, got {:?}", other),
         }
     }
 

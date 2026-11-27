@@ -549,6 +549,7 @@ pub const ACTION_KEYS: &[&str] = &[
     "setOrientation",
     "setClipboard",
     "assertClipboard",
+    "sendPush",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1097,6 +1098,23 @@ where
         "assertClipboard" => {
             let v: String = map.next_value()?;
             Ok(Action::AssertClipboard { text: v })
+        }
+        "sendPush" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct SendPushDsl {
+                payload: serde_json::Value,
+                #[serde(default)]
+                app_id: String,
+            }
+            let v: SendPushDsl = map.next_value()?;
+            if !v.payload.is_object() {
+                return Err(de::Error::custom("sendPush payload must be a mapping"));
+            }
+            Ok(Action::SendPush {
+                app_id: v.app_id,
+                payload: v.payload,
+            })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3321,6 +3339,35 @@ tests:
         // Only scalars are accepted.
         assert!(one_step("setClipboard: { text: hello }").is_err());
         assert!(one_step("assertClipboard: { text: hello }").is_err());
+    }
+
+    #[test]
+    fn send_push_parses() {
+        use atalanta_common::Action;
+        assert_eq!(
+            one_step("sendPush: { payload: { aps: { alert: \"Hi\" } } }").unwrap(),
+            Action::SendPush {
+                app_id: "".into(),
+                payload: serde_json::json!({ "aps": { "alert": "Hi" } }),
+            }
+        );
+        assert_eq!(
+            one_full_step(
+                "sendPush: { appId: com.example.other, payload: { aps: { alert: \"Hi\" } } }"
+            )
+            .unwrap()
+            .action,
+            Action::SendPush {
+                app_id: "com.example.other".into(),
+                payload: serde_json::json!({ "aps": { "alert": "Hi" } }),
+            }
+        );
+        // payload is required.
+        assert!(one_step("sendPush: { appId: com.example.app }").is_err());
+        // payload must be a mapping.
+        assert!(one_step("sendPush: { payload: hi }").is_err());
+        // Unknown keys are rejected.
+        assert!(one_step("sendPush: { payload: { aps: {} }, bogus: 1 }").is_err());
     }
 
     #[test]

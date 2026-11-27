@@ -39,6 +39,7 @@ impl<'a> TestExecutor<'a> {
                 | Action::SetOrientation { .. }
                 | Action::SetClipboard { .. }
                 | Action::AssertClipboard { .. }
+                | Action::SendPush { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -1001,6 +1002,17 @@ impl<'a> TestExecutor<'a> {
                         screenshot: None,
                     })
                 }
+            }
+            Action::SendPush {
+                app_id: override_id,
+                payload,
+            } => {
+                let id = if override_id.is_empty() {
+                    app_id
+                } else {
+                    override_id
+                };
+                self.driver.send_push(device_id, id, payload).await
             }
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;

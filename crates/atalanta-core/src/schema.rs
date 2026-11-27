@@ -167,6 +167,13 @@ fn action_arg(action: &str) -> Value {
         "setClipboard" | "assertClipboard" => json!({
             "type": "string"
         }),
+        "sendPush" => obj(
+            json!({
+                "payload": { "type": "object" },
+                "appId": { "type": "string" }
+            }),
+            &["payload"],
+        ),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",
@@ -997,6 +1004,9 @@ mod tests {
                 "setAppearance" => format!("{a}: dark"),
                 "setLocale" => format!("{a}: fr-FR"),
                 "setOrientation" => format!("{a}: portrait"),
+                "sendPush" => {
+                    format!("{a}: {{ payload: {{ aps: {{ alert: \"Hi\" }}}}, appId: com.example.app }}")
+                }
                 _ => format!("{a}: \"tap the button\""),
             }
         };

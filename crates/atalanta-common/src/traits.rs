@@ -432,6 +432,18 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// `sendPush`: only an iOS simulator takes pushes from the host.
+    async fn send_push(
+        &self,
+        _device_id: &str,
+        _app_id: &str,
+        _payload: &serde_json::Value,
+    ) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "sendPush works only on the iOS simulator".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

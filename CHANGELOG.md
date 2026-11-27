@@ -32,6 +32,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `setAppearance: dark|light` and `setLocale: <tag>` (iOS, Android, Chrome; the iOS locale relaunches the app).
 - `setOrientation: portrait|landscape` (iOS, Android, Chrome); `atalanta migrate` converts Maestro's `setOrientation` to it.
 - `setClipboard` and `assertClipboard` (iOS simulator and Chrome).
+- `sendPush: { payload }` sends a push notification to the app on an iOS simulator (`simctl push`).
 
 ### Changed
 

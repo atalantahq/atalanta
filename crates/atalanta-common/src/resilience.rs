@@ -9,6 +9,7 @@ use std::time::Duration;
 use crate::error::{AtalantaError, ErrorKind, Result};
 use crate::traits::{HealthStatus, PlatformDriver};
 use crate::types::{DeviceInfo, Direction, Element, Key, LaunchArgs, Selector};
+use serde_json::Value;
 
 /// Configuration for retry behavior.
 #[derive(Debug, Clone)]
@@ -1044,6 +1045,20 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn send_push(&self, device_id: &str, app_id: &str, payload: &Value) -> Result<()> {
+        let did = device_id.to_string();
+        let app = app_id.to_string();
+        let p = payload.clone();
+        self.with_once(device_id, || {
+            let did = did.clone();
+            let app = app.clone();
+            let p = p.clone();
+            let inner = self.inner.clone();
+            async move { inner.send_push(&did, &app, &p).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1315,6 +1330,9 @@ mod tests {
         }
         async fn clipboard(&self, _: &str) -> Result<String> {
             Ok("clipboard content".into())
+        }
+        async fn send_push(&self, _: &str, _: &str, _: &Value) -> Result<()> {
+            Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
             Ok(())
@@ -1713,6 +1731,25 @@ mod tests {
         }));
         let d = ResilientDriver::new(inner.clone());
         d.clipboard("d").await.unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn send_push_is_forwarded() {
+        let inner = Arc::new(FailingFind::new(|| AtalantaError::AssertionFailed {
+            expected: "reachable".into(),
+            actual: "covered".into(),
+            selector: String::new(),
+            screenshot: None,
+        }));
+        let d = ResilientDriver::new(inner.clone());
+        d.send_push(
+            "d",
+            "com.x",
+            &serde_json::json!({ "aps": { "alert": "hi" } }),
+        )
+        .await
+        .unwrap();
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 

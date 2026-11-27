@@ -846,6 +846,11 @@ pub enum Action {
     AssertClipboard {
         text: String,
     },
+    /// Send a push notification payload to the app (`sendPush`).
+    SendPush {
+        app_id: String,
+        payload: serde_json::Value,
+    },
     Wait {
         ms: u64,
     },

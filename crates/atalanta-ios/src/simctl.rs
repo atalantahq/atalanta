@@ -155,14 +155,25 @@ impl Simctl {
     }
 
     pub async fn set_clipboard(&self, device_id: &str, text: &str) -> Result<()> {
+        self.run_with_stdin(device_id, &["pbcopy", device_id], text.as_bytes())
+            .await
+    }
+
+    pub async fn push(&self, device_id: &str, bundle_id: &str, payload: &[u8]) -> Result<()> {
+        self.run_with_stdin(device_id, &["push", device_id, bundle_id, "-"], payload)
+            .await
+    }
+
+    async fn run_with_stdin(&self, device_id: &str, args: &[&str], input: &[u8]) -> Result<()> {
         use tokio::io::AsyncWriteExt;
         let fail = |detail: String| AtalantaError::CommandFailed {
             device_id: device_id.into(),
-            command: "simctl pbcopy".into(),
+            command: format!("simctl {}", args[0]),
             detail,
         };
         let mut child = Command::new(&self.xcrun_path)
-            .args(["simctl", "pbcopy", device_id])
+            .arg("simctl")
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -171,7 +182,7 @@ impl Simctl {
             .map_err(|e| AtalantaError::Config(format!("Failed to execute xcrun simctl: {e}")))?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         stdin
-            .write_all(text.as_bytes())
+            .write_all(input)
             .await
             .map_err(|e| fail(e.to_string()))?;
         drop(stdin);

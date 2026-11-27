@@ -3248,6 +3248,21 @@ impl PlatformDriver for IosDriver {
         }
         self.simctl.clipboard(device_id).await
     }
+    async fn send_push(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        payload: &serde_json::Value,
+    ) -> Result<()> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "sendPush needs a simulator: a real iPhone gets pushes only through APNs".into(),
+            ));
+        }
+        self.simctl
+            .push(device_id, app_id, payload.to_string().as_bytes())
+            .await
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
@@ -4870,6 +4885,33 @@ mod sync_port_tests {
         let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
         d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
         assert_eq!(d.clipboard(SIM).await.unwrap(), "two\nlines\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn send_push_pipes_the_payload_to_simctl_push() {
+        let dir = std::env::temp_dir().join(format!("atalanta-send-push-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv");
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(
+            &xcrun,
+            &format!("echo \"$*\" >> '{0}'; cat >> '{0}'", log.display()),
+        );
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        let payload = serde_json::json!({ "aps": { "alert": { "title": "Order shipped" } } });
+        d.send_push(SIM, "com.x", &payload).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            format!("simctl push {SIM} com.x -\n{payload}")
+        );
+        let err = d
+            .send_push("00008110-000864C80A80802E", "com.x", &payload)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

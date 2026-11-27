@@ -43,6 +43,7 @@ pub fn action_doc(action: &str) -> &'static str {
         "setOrientation" => "Rotate the screen to `portrait` or `landscape`: iOS, Android, Chrome (swaps the viewport).",
         "setClipboard" => "Put text on the clipboard: iOS simulator, Chrome.",
         "assertClipboard" => "Fail unless the clipboard holds exactly this text: iOS simulator, Chrome.",
+        "sendPush" => "Send a push notification payload to the app (`aps` etc.): iOS simulator only.",
         "pressKey" => "Press a key (`back`, `home`, `enter`, …).",
         "hideKeyboard" => "Hide the soft keyboard if one is showing (Android only for now: Escape, then Back if it stays up); a no-op when none is.",
         "wait" => "Sleep `ms` milliseconds. Prefer an assertion: it waits only as long as needed.",

@@ -167,6 +167,7 @@ fn scrolling_down_swipes_the_finger_up() {
 }
 use atalanta_common::selector_match::find_in_tree;
 use atalanta_common::{DeviceInfo, Key, Rect, SyncMode};
+use serde_json::Value;
 use std::sync::Mutex;
 
 fn node(id: &str, text: &str, y: i32) -> Element {
@@ -303,6 +304,8 @@ struct ScriptDriver {
     set_clipboard_calls: Mutex<Vec<String>>,
     /// What `clipboard` returns (None: the trait default Unsupported).
     clipboard_value: Mutex<Option<String>>,
+    /// Every `send_push` call, with the (app_id, payload).
+    send_push_calls: Mutex<Vec<(String, serde_json::Value)>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -368,6 +371,7 @@ impl ScriptDriver {
             set_orientation_calls: Mutex::new(Vec::new()),
             set_clipboard_calls: Mutex::new(Vec::new()),
             clipboard_value: Mutex::new(None),
+            send_push_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -721,6 +725,13 @@ impl PlatformDriver for ScriptDriver {
                 "clipboard isn't supported on this platform".into(),
             )),
         }
+    }
+    async fn send_push(&self, _: &str, app_id: &str, payload: &Value) -> Result<()> {
+        self.send_push_calls
+            .lock()
+            .unwrap()
+            .push((app_id.to_string(), payload.clone()));
+        Ok(())
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
         self.liveness_reads.fetch_add(1, Ordering::SeqCst);
@@ -6084,6 +6095,32 @@ async fn set_clipboard_step() {
     assert_eq!(
         driver.set_clipboard_calls.lock().unwrap().as_slice(),
         &["hello".to_string()]
+    );
+}
+
+/// `sendPush` without `appId` goes to the test's app, payload unchanged.
+#[tokio::test]
+async fn send_push_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SendPush {
+                app_id: String::new(),
+                payload: serde_json::json!({ "aps": { "alert": "Hi" } }),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.send_push_calls.lock().unwrap().as_slice(),
+        &[(
+            "app".to_string(),
+            serde_json::json!({ "aps": { "alert": "Hi" } })
+        )]
     );
 }
 

@@ -275,6 +275,15 @@ Fail unless the clipboard holds exactly this text: iOS simulator, Chrome.
 
 Argument: string.
 
+### `sendPush`
+
+Send a push notification payload to the app (`aps` etc.): iOS simulator only.
+
+Argument: map: `appId`?, `payload`.
+
+- `appId` (string)
+- `payload` (map)
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

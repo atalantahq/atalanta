@@ -46,3 +46,17 @@ tests:
       - tap: { id: "menu.Device" }
       - tap: { id: "copy_button" }
       - assertClipboard: "from-app"
+
+  - name: send_push
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: {}
+      - tap: { id: "menu.Device" }
+      - tap: { id: "ask_notifications" }
+      - tap: { text: "Allow" }
+        when: { visible: { text: "Allow" } }
+      - sendPush:
+          payload:
+            aps:
+              alert: { title: "Order shipped", body: "Track it" }
+      - assertVisible: { id: "push_value", text: "Order shipped" }

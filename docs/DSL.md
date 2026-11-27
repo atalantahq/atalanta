@@ -373,6 +373,18 @@ exactly that. They work on an iOS simulator (`simctl pbcopy`/`pbpaste`) and in C
 must be served over https or localhost). Android has no way to reach the clipboard from adb, so they are unsupported
 there, as on a real iPhone.
 
+`sendPush` sends a push notification to the test's app (or to `appId`) on an iOS simulator, through `simctl push`.
+`payload` is the APNs payload, sent as JSON as written; it needs an `aps` key and must stay under 4 KB. The app has
+to have asked for notification permission first. A real iPhone gets pushes only through APNs, and Android and the
+browser have no equivalent, so the step is unsupported there.
+
+```yaml
+- sendPush:
+    payload:
+      aps:
+        alert: { title: "Order shipped", body: "Track it" }
+```
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

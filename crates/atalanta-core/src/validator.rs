@@ -360,6 +360,11 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             {
                 Can::Never("the clipboard steps work only on an iOS simulator and in Chrome")
             }
+            Action::SendPush { .. }
+                if headless || matches!(platform, Some(Platform::Android | Platform::Web)) =>
+            {
+                Can::Never("sendPush works only on an iOS simulator")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -384,6 +389,7 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::SetOrientation { .. }
             | Action::SetClipboard { .. }
             | Action::AssertClipboard { .. }
+            | Action::SendPush { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -745,7 +751,8 @@ fn validate_step(
         | Action::SetLocale { .. }
         | Action::SetOrientation { .. }
         | Action::SetClipboard { .. }
-        | Action::AssertClipboard { .. } => {}
+        | Action::AssertClipboard { .. }
+        | Action::SendPush { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()
