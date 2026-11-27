@@ -798,8 +798,10 @@ fn interpolate_action(
         | Action::HideKeyboard
         | Action::SetLocation { .. }
         | Action::SetAppearance { .. }
-        | Action::SetOrientation { .. } => {}
+        | Action::SetOrientation { .. }
+        | Action::AssertClipboard { .. } => {}
         Action::SetLocale { locale } => *locale = f(locale)?,
+        Action::SetClipboard { text } => *text = f(text)?,
         Action::Goto { url } => *url = f(url)?,
         Action::SaveState { name } | Action::RestoreState { name } => *name = f(name)?,
         Action::AssertScreenshot {

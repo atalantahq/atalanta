@@ -1100,6 +1100,37 @@ impl WebDriver {
         self.sessions.lock().await.get(device_id)?.context.clone()
     }
 
+    /// The page, allowed to use the Clipboard API: headless pages are never
+    /// focused, and the API needs focus and a secure context.
+    async fn clipboard_page(&self, device_id: &str) -> Result<Arc<Page>> {
+        use chromiumoxide::cdp::browser_protocol::browser::{
+            PermissionDescriptor, PermissionSetting, SetPermissionParams,
+        };
+        use chromiumoxide::cdp::browser_protocol::emulation::SetFocusEmulationEnabledParams;
+        let page = self.page_handle(device_id).await?;
+        let context = self.context_of(device_id).await;
+        for name in ["clipboard-read", "clipboard-write"] {
+            let mut grant = SetPermissionParams::new(
+                PermissionDescriptor::new(name),
+                PermissionSetting::Granted,
+            );
+            grant.browser_context_id = context.clone();
+            page.exec(grant).await?;
+        }
+        page.exec(SetFocusEmulationEnabledParams::new(true)).await?;
+        let secure: bool = page
+            .eval("window.isSecureContext && !!navigator.clipboard")
+            .await?
+            .into_value()
+            .unwrap_or(false);
+        if !secure {
+            return Err(AtalantaError::Config(
+                "the clipboard needs a page served over https or localhost".into(),
+            ));
+        }
+        Ok(page)
+    }
+
     async fn page_handle(&self, device_id: &str) -> Result<Arc<Page>> {
         let follow = match self.sessions.lock().await.get_mut(device_id) {
             Some(s) => match s.tabs.next_change(&s.page, &s.openers) {
@@ -2323,6 +2354,24 @@ impl atalanta_common::PlatformDriver for WebDriver {
             s.hierarchy_cache = None;
         }
         Ok(())
+    }
+
+    async fn set_clipboard(&self, device_id: &str, text: &str) -> Result<()> {
+        let page = self.clipboard_page(device_id).await?;
+        let js = format!(
+            "navigator.clipboard.writeText({})",
+            serde_json::Value::from(text)
+        );
+        page.eval(js).await?;
+        Ok(())
+    }
+
+    async fn clipboard(&self, device_id: &str) -> Result<String> {
+        let page = self.clipboard_page(device_id).await?;
+        page.eval("navigator.clipboard.readText()")
+            .await?
+            .into_value()
+            .map_err(|e| AtalantaError::Internal(anyhow::anyhow!("clipboard.readText: {e}")))
     }
 
     // ──────────────────────────────────────────────

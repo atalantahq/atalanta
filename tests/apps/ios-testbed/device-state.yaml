@@ -36,3 +36,13 @@ tests:
       - assertVisible: { id: "orientation_value", text: "landscape" }
       - setOrientation: portrait
       - assertVisible: { id: "orientation_value", text: "portrait" }
+
+  - name: clipboard
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: {}
+      - setClipboard: "order #1234"
+      - assertClipboard: "order #1234"
+      - tap: { id: "menu.Device" }
+      - tap: { id: "copy_button" }
+      - assertClipboard: "from-app"

@@ -48,6 +48,7 @@ Each feature has one of four states:
 | `setAppearance` | iOS simulator and headless Chrome | Android (host tests only); a real iPhone is not supported |
 | `setLocale` | iOS simulator (the app relaunches in the locale) and headless Chrome | Android 13+ (host tests only) |
 | `setOrientation` | iOS simulator with both runners, and headless Chrome | Android (host tests only) |
+| `setClipboard`, `assertClipboard` | iOS simulator (set, read back, and text the app copied) | Chrome; Android is not supported (adb can't reach the clipboard) |
 | `validate`, `doctor`, `init` | Verified | — |
 | `init` with no device or no app in front: a menu offering the web example | Host tests (scripted input and a fake adb); the web command itself run on headless Chrome | The menu in a real terminal |
 | `doctor` hints for the iOS Team ID and for Command Line Tools without Xcode | Host tests with fake tools | A real iPhone |

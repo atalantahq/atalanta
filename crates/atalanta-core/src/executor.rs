@@ -2081,6 +2081,7 @@ fn is_mutating(action: &Action) -> bool {
             | Action::SetAppearance { .. }
             | Action::SetLocale { .. }
             | Action::SetOrientation { .. }
+            | Action::SetClipboard { .. }
     )
 }
 

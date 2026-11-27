@@ -114,6 +114,8 @@ pub(crate) fn action_name(action: &Action) -> String {
         Action::SetOrientation { orientation } => {
             format!("setOrientation({})", orientation.as_str())
         }
+        Action::SetClipboard { text } => format!("setClipboard({text})"),
+        Action::AssertClipboard { text } => format!("assertClipboard({text})"),
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

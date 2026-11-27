@@ -418,6 +418,20 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// Copy text to the device clipboard (`setClipboard`). Defaults to unsupported.
+    async fn set_clipboard(&self, _device_id: &str, _text: &str) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "setClipboard isn't supported on this platform".into(),
+        ))
+    }
+
+    /// Read the device clipboard (`assertClipboard`). Defaults to unsupported.
+    async fn clipboard(&self, _device_id: &str) -> Result<String> {
+        Err(AtalantaError::Unsupported(
+            "assertClipboard isn't supported on this platform".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

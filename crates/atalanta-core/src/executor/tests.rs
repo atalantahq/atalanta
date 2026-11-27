@@ -299,6 +299,10 @@ struct ScriptDriver {
     set_locale_calls: Mutex<Vec<String>>,
     /// How often `set_orientation` was called, with the `Orientation`.
     set_orientation_calls: Mutex<Vec<atalanta_common::Orientation>>,
+    /// What `set_clipboard` was last given.
+    set_clipboard_calls: Mutex<Vec<String>>,
+    /// What `clipboard` returns (None: the trait default Unsupported).
+    clipboard_value: Mutex<Option<String>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -362,6 +366,8 @@ impl ScriptDriver {
             set_appearance_calls: Mutex::new(Vec::new()),
             set_locale_calls: Mutex::new(Vec::new()),
             set_orientation_calls: Mutex::new(Vec::new()),
+            set_clipboard_calls: Mutex::new(Vec::new()),
+            clipboard_value: Mutex::new(None),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -700,6 +706,21 @@ impl PlatformDriver for ScriptDriver {
     ) -> Result<()> {
         self.set_orientation_calls.lock().unwrap().push(orientation);
         Ok(())
+    }
+    async fn set_clipboard(&self, _: &str, text: &str) -> Result<()> {
+        self.set_clipboard_calls
+            .lock()
+            .unwrap()
+            .push(text.to_string());
+        Ok(())
+    }
+    async fn clipboard(&self, _: &str) -> Result<String> {
+        match self.clipboard_value.lock().unwrap().clone() {
+            Some(text) => Ok(text),
+            None => Err(AtalantaError::Unsupported(
+                "clipboard isn't supported on this platform".into(),
+            )),
+        }
     }
     async fn app_liveness(&self, d: &str, a: &str) -> atalanta_common::Liveness {
         self.liveness_reads.fetch_add(1, Ordering::SeqCst);
@@ -6042,6 +6063,87 @@ async fn set_orientation_step() {
         driver.set_orientation_calls.lock().unwrap().as_slice(),
         &[atalanta_common::Orientation::Landscape]
     );
+}
+
+/// `setClipboard` reaches the driver with the text.
+#[tokio::test]
+async fn set_clipboard_step() {
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::SetClipboard {
+                text: "hello".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.set_clipboard_calls.lock().unwrap().as_slice(),
+        &["hello".to_string()]
+    );
+}
+
+/// `assertClipboard` passes when the clipboard equals `text` and fails otherwise.
+#[tokio::test]
+async fn assert_clipboard_step() {
+    // Passes.
+    let driver = ScriptDriver::new(vec![]);
+    driver
+        .clipboard_value
+        .lock()
+        .unwrap()
+        .replace("hello".into());
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::AssertClipboard {
+                text: "hello".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+
+    // Fails when it differs.
+    let driver = ScriptDriver::new(vec![]);
+    driver
+        .clipboard_value
+        .lock()
+        .unwrap()
+        .replace("other".into());
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::AssertClipboard {
+                text: "hello".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Failed, "{:?}", r.error_message);
+
+    // Fails as Unsupported when the driver has no clipboard.
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::AssertClipboard {
+                text: "hello".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Failed, "{:?}", r.error_message);
 }
 
 /// Scroll strokes stay above the keyboard (both points have y < keyboard top).

@@ -368,6 +368,11 @@ locale lasts until the app is next launched without them. On Android 13 and late
 `settings put system user_rotation`; iOS rotates through the runner (`XCUIDevice.orientation`); Chrome swaps the
 viewport's width and height.
 
+`setClipboard: hello` puts `hello` on the clipboard and `assertClipboard: hello` fails unless the clipboard holds
+exactly that. They work on an iOS simulator (`simctl pbcopy`/`pbpaste`) and in Chrome (the Clipboard API, so the page
+must be served over https or localhost). Android has no way to reach the clipboard from adb, so they are unsupported
+there, as on a real iPhone.
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

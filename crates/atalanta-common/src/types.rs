@@ -838,6 +838,14 @@ pub enum Action {
     SetOrientation {
         orientation: Orientation,
     },
+    /// Copy text to the device clipboard (`setClipboard`).
+    SetClipboard {
+        text: String,
+    },
+    /// Fail unless the device clipboard equals `text` (`assertClipboard`).
+    AssertClipboard {
+        text: String,
+    },
     Wait {
         ms: u64,
     },

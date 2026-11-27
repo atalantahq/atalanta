@@ -164,6 +164,9 @@ fn action_arg(action: &str) -> Value {
             "type": "string",
             "enum": ["portrait", "landscape"]
         }),
+        "setClipboard" | "assertClipboard" => json!({
+            "type": "string"
+        }),
         "setConfig" => json!({
             "type": "object",
             "description": "Change settings (`atalanta settings`) or sync.timeoutMs/reactionMs/quietMs/settleCapMs for the rest of this test",

@@ -263,6 +263,18 @@ Rotate the screen to `portrait` or `landscape`: iOS, Android, Chrome (swaps the 
 
 Argument: one of `portrait`, `landscape`.
 
+### `setClipboard`
+
+Put text on the clipboard: iOS simulator, Chrome.
+
+Argument: string.
+
+### `assertClipboard`
+
+Fail unless the clipboard holds exactly this text: iOS simulator, Chrome.
+
+Argument: string.
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

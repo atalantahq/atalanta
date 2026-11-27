@@ -547,6 +547,8 @@ pub const ACTION_KEYS: &[&str] = &[
     "setAppearance",
     "setLocale",
     "setOrientation",
+    "setClipboard",
+    "assertClipboard",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -1087,6 +1089,14 @@ where
         "setOrientation" => {
             let v: Orientation = map.next_value()?;
             Ok(Action::SetOrientation { orientation: v })
+        }
+        "setClipboard" => {
+            let v: String = map.next_value()?;
+            Ok(Action::SetClipboard { text: v })
+        }
+        "assertClipboard" => {
+            let v: String = map.next_value()?;
+            Ok(Action::AssertClipboard { text: v })
         }
         "wait" => {
             let v: WaitDsl = map.next_value()?;
@@ -3291,6 +3301,26 @@ tests:
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn set_clipboard_and_assert_clipboard_parse() {
+        use atalanta_common::Action;
+        assert_eq!(
+            one_step("setClipboard: hello world").unwrap(),
+            Action::SetClipboard {
+                text: "hello world".into()
+            }
+        );
+        assert_eq!(
+            one_step("assertClipboard: hello").unwrap(),
+            Action::AssertClipboard {
+                text: "hello".into()
+            }
+        );
+        // Only scalars are accepted.
+        assert!(one_step("setClipboard: { text: hello }").is_err());
+        assert!(one_step("assertClipboard: { text: hello }").is_err());
     }
 
     #[test]

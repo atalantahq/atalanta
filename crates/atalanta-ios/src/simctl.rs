@@ -154,6 +154,44 @@ impl Simctl {
             .map(|_| ())
     }
 
+    pub async fn set_clipboard(&self, device_id: &str, text: &str) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let fail = |detail: String| AtalantaError::CommandFailed {
+            device_id: device_id.into(),
+            command: "simctl pbcopy".into(),
+            detail,
+        };
+        let mut child = Command::new(&self.xcrun_path)
+            .args(["simctl", "pbcopy", device_id])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| AtalantaError::Config(format!("Failed to execute xcrun simctl: {e}")))?;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        stdin
+            .write_all(text.as_bytes())
+            .await
+            .map_err(|e| fail(e.to_string()))?;
+        drop(stdin);
+        let out = tokio::time::timeout(
+            atalanta_common::process::default_timeout(),
+            child.wait_with_output(),
+        )
+        .await
+        .map_err(|_| fail("no answer".into()))?
+        .map_err(|e| fail(e.to_string()))?;
+        if !out.status.success() {
+            return Err(fail(String::from_utf8_lossy(&out.stderr).into_owned()));
+        }
+        Ok(())
+    }
+
+    pub async fn clipboard(&self, device_id: &str) -> Result<String> {
+        self.run_text(&["pbpaste", device_id]).await
+    }
+
     /// Shut down a simulator device.
     pub async fn shutdown(&self, device_id: &str) -> Result<()> {
         debug!(device = device_id, "shutting down simulator");

@@ -343,6 +343,12 @@ impl PlatformDriver for RoutingDriver {
     ) -> Result<()> {
         self.of(id)?.set_orientation(id, orientation).await
     }
+    async fn set_clipboard(&self, id: &str, text: &str) -> Result<()> {
+        self.of(id)?.set_clipboard(id, text).await
+    }
+    async fn clipboard(&self, id: &str) -> Result<String> {
+        self.of(id)?.clipboard(id).await
+    }
     async fn tap_xy(&self, id: &str, x: i32, y: i32) -> Result<()> {
         self.of(id)?.tap_xy(id, x, y).await
     }

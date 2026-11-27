@@ -37,6 +37,8 @@ impl<'a> TestExecutor<'a> {
                 | Action::SetAppearance { .. }
                 | Action::SetLocale { .. }
                 | Action::SetOrientation { .. }
+                | Action::SetClipboard { .. }
+                | Action::AssertClipboard { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -985,6 +987,20 @@ impl<'a> TestExecutor<'a> {
             Action::SetLocale { locale } => self.driver.set_locale(device_id, app_id, locale).await,
             Action::SetOrientation { orientation } => {
                 self.driver.set_orientation(device_id, *orientation).await
+            }
+            Action::SetClipboard { text } => self.driver.set_clipboard(device_id, text).await,
+            Action::AssertClipboard { text } => {
+                let actual = self.driver.clipboard(device_id).await?;
+                if actual == *text {
+                    Ok(())
+                } else {
+                    Err(AtalantaError::AssertionFailed {
+                        expected: text.clone(),
+                        actual,
+                        selector: String::new(),
+                        screenshot: None,
+                    })
+                }
             }
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;

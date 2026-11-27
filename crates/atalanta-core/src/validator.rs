@@ -355,6 +355,11 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             Action::SetOrientation { .. } if headless => {
                 Can::Never("the headless driver can't set the orientation")
             }
+            Action::SetClipboard { .. } | Action::AssertClipboard { .. }
+                if headless || platform == Some(Platform::Android) =>
+            {
+                Can::Never("the clipboard steps work only on an iOS simulator and in Chrome")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -377,6 +382,8 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::SetAppearance { .. }
             | Action::SetLocale { .. }
             | Action::SetOrientation { .. }
+            | Action::SetClipboard { .. }
+            | Action::AssertClipboard { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -736,7 +743,9 @@ fn validate_step(
         | Action::SetLocation { .. }
         | Action::SetAppearance { .. }
         | Action::SetLocale { .. }
-        | Action::SetOrientation { .. } => {}
+        | Action::SetOrientation { .. }
+        | Action::SetClipboard { .. }
+        | Action::AssertClipboard { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()

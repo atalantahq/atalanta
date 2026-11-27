@@ -31,6 +31,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `setLocation: { latitude, longitude }` sets the GPS position on an iOS simulator, an Android emulator and in Chrome; `atalanta migrate` converts Maestro's `setLocation` to it.
 - `setAppearance: dark|light` and `setLocale: <tag>` (iOS, Android, Chrome; the iOS locale relaunches the app).
 - `setOrientation: portrait|landscape` (iOS, Android, Chrome); `atalanta migrate` converts Maestro's `setOrientation` to it.
+- `setClipboard` and `assertClipboard` (iOS simulator and Chrome).
 
 ### Changed
 

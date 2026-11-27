@@ -3230,6 +3230,24 @@ impl PlatformDriver for IosDriver {
             .await;
         set
     }
+    async fn set_clipboard(&self, device_id: &str, text: &str) -> Result<()> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "setClipboard needs a simulator: a real iPhone's clipboard can't be set from the host"
+                    .into(),
+            ));
+        }
+        self.simctl.set_clipboard(device_id, text).await
+    }
+    async fn clipboard(&self, device_id: &str) -> Result<String> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "assertClipboard needs a simulator: a real iPhone's clipboard can't be read from the host"
+                    .into(),
+            ));
+        }
+        self.simctl.clipboard(device_id).await
+    }
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
@@ -4812,6 +4830,46 @@ mod sync_port_tests {
             .await
             .unwrap_err();
         assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn set_clipboard_runs_simctl_pasteboard_copy() {
+        let dir =
+            std::env::temp_dir().join(format!("atalanta-set-clipboard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv");
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(
+            &xcrun,
+            &format!("echo \"$*\" >> '{0}'; cat >> '{0}'", log.display()),
+        );
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        d.set_clipboard(SIM, "order #1234").await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            format!("simctl pbcopy {SIM}\norder #1234")
+        );
+        let err = d
+            .set_clipboard("00008110-000864C80A80802E", "hello")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn clipboard_is_pbpaste_unchanged() {
+        let dir = std::env::temp_dir().join(format!("atalanta-clipboard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(&xcrun, "[ \"$2\" = pbpaste ] && printf 'two\\nlines\\n'");
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        assert_eq!(d.clipboard(SIM).await.unwrap(), "two\nlines\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
