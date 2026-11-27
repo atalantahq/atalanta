@@ -307,6 +307,8 @@ struct ScriptDriver {
     /// Every `send_push` call, with the (app_id, payload).
     send_push_calls: Mutex<Vec<(String, serde_json::Value)>>,
     set_network_calls: Mutex<Vec<atalanta_common::NetworkState>>,
+    /// Every `push_file` call: (app_id, path, data).
+    push_file_calls: Mutex<Vec<(String, String, Vec<u8>)>>,
 }
 
 type Stroke = ((i32, i32), (i32, i32));
@@ -374,6 +376,7 @@ impl ScriptDriver {
             clipboard_value: Mutex::new(None),
             send_push_calls: Mutex::new(Vec::new()),
             set_network_calls: Mutex::new(Vec::new()),
+            push_file_calls: Mutex::new(Vec::new()),
             evidence: None,
             evidence_finished: Default::default(),
         }
@@ -734,6 +737,16 @@ impl PlatformDriver for ScriptDriver {
             .unwrap()
             .push((app_id.to_string(), payload.clone()));
         Ok(())
+    }
+    async fn push_file(&self, _: &str, app_id: &str, path: &str, data: &[u8]) -> Result<()> {
+        self.push_file_calls
+            .lock()
+            .unwrap()
+            .push((app_id.into(), path.into(), data.to_vec()));
+        Ok(())
+    }
+    async fn pull_file(&self, _: &str, app_id: &str, path: &str) -> Result<Vec<u8>> {
+        Ok(format!("{app_id}:{path}").into_bytes())
     }
     async fn set_network(&self, _: &str, state: atalanta_common::NetworkState) -> Result<()> {
         self.set_network_calls.lock().unwrap().push(state);
@@ -6156,6 +6169,87 @@ async fn set_network_step() {
             atalanta_common::NetworkState::Offline,
             atalanta_common::NetworkState::Online
         ]
+    );
+}
+
+#[tokio::test]
+async fn push_file_reads_the_host_file_next_to_the_suite() {
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("fixtures/seed.json"), b"{\"n\":1}");
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, in_suite(dir.path()), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::PushFile {
+                app_id: String::new(),
+                from: "fixtures/seed.json".into(),
+                path: "Documents/seed.json".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(
+        driver.push_file_calls.lock().unwrap().as_slice(),
+        &[(
+            "app".to_string(),
+            "Documents/seed.json".to_string(),
+            b"{\"n\":1}".to_vec()
+        )]
+    );
+
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(Action::PushFile {
+                app_id: String::new(),
+                from: "missing.json".into(),
+                path: "a.json".into(),
+            })]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Failed);
+    let msg = r.error_message.unwrap();
+    assert!(msg.contains("missing.json"), "{msg}");
+}
+
+#[tokio::test]
+async fn pull_file_writes_into_the_artifacts_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = ScriptDriver::new(vec![]);
+    let mut ex = TestExecutor::new(&driver, in_suite(dir.path()), "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![
+                step(Action::PullFile {
+                    app_id: String::new(),
+                    path: "Documents/export.csv".into(),
+                    to: None,
+                }),
+                step(Action::PullFile {
+                    app_id: "com.other".into(),
+                    path: "Library/log.txt".into(),
+                    to: Some("logs/app.txt".into()),
+                }),
+            ]),
+            "d",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    let out = dir.path().join("out");
+    assert_eq!(
+        std::fs::read_to_string(out.join("export.csv")).unwrap(),
+        "app:Documents/export.csv"
+    );
+    assert_eq!(
+        std::fs::read_to_string(out.join("logs/app.txt")).unwrap(),
+        "com.other:Library/log.txt"
     );
 }
 

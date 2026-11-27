@@ -556,6 +556,25 @@ impl Adb {
         Ok(())
     }
 
+    pub async fn exec_out(&self, device_id: &str, command: &str) -> Result<Vec<u8>> {
+        let mut cmd = Command::new(&self.adb_path);
+        cmd.args(target_args(device_id));
+        cmd.args(["exec-out", command]);
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+        let output = atalanta_common::process::output_with_timeout(
+            &mut cmd,
+            atalanta_common::process::LONG_TIMEOUT,
+        )
+        .await
+        .map_err(|e| exec_failed(device_id, "Failed to execute adb", e))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(classify_failure(device_id, &["exec-out"], &stderr));
+        }
+        Ok(output.stdout)
+    }
+
     pub async fn screenshot(&self, device_id: &str) -> Result<Vec<u8>> {
         let mut cmd = Command::new(&self.adb_path);
         cmd.args(target_args(device_id));

@@ -277,7 +277,7 @@ impl AsyncAdb {
     /// Run a command through the `exec:` service and return its raw bytes.
     /// Unlike `shell:`, `exec:` never allocates a PTY, so binary output (a
     /// PNG) arrives byte-for-byte on every Android version.
-    async fn shell_raw(&self, device_id: &str, command: &str) -> Result<Vec<u8>> {
+    pub(crate) async fn shell_raw(&self, device_id: &str, command: &str) -> Result<Vec<u8>> {
         self.deadline(device_id, "exec", async {
             let mut stream = self
                 .open_service(device_id, &format!("exec:{command}"))

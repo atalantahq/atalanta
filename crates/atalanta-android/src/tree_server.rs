@@ -1772,7 +1772,7 @@ pub mod fuzzing {
 /// read. The name is unpredictable and the file must not exist yet, so a
 /// file or symlink planted at a guessable path (the old
 /// `atalanta-tree-<pid>.jar`) is never followed or overwritten (VEL-358).
-fn write_private_temp(
+pub(crate) fn write_private_temp(
     prefix: &str,
     suffix: &str,
     bytes: &[u8],

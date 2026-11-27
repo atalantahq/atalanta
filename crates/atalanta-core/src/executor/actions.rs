@@ -41,6 +41,8 @@ impl<'a> TestExecutor<'a> {
                 | Action::AssertClipboard { .. }
                 | Action::SendPush { .. }
                 | Action::SetNetwork { .. }
+                | Action::PushFile { .. }
+                | Action::PullFile { .. }
         );
         let settle_off = self.step_settle.as_ref().is_some_and(|s| s.skip);
         self.settled_for_lookup = false;
@@ -1014,6 +1016,53 @@ impl<'a> TestExecutor<'a> {
                     override_id
                 };
                 self.driver.send_push(device_id, id, payload).await
+            }
+            Action::PushFile {
+                app_id: override_id,
+                from,
+                path,
+            } => {
+                let id = if override_id.is_empty() {
+                    app_id
+                } else {
+                    override_id
+                };
+                let host = self.config.suite_dir.clone().unwrap_or_default().join(from);
+                let data = tokio::fs::read(&host).await.map_err(|e| {
+                    AtalantaError::Config(format!("pushFile: can't read {}: {e}", host.display()))
+                })?;
+                self.driver.push_file(device_id, id, path, &data).await
+            }
+            Action::PullFile {
+                app_id: override_id,
+                path,
+                to,
+            } => {
+                let id = if override_id.is_empty() {
+                    app_id
+                } else {
+                    override_id
+                };
+                let to = match to {
+                    Some(to) => to.as_str(),
+                    None => path.rsplit('/').next().unwrap_or(path),
+                };
+                atalanta_common::validate_relative_path(to).map_err(|e| {
+                    AtalantaError::Config(format!(
+                        "pullFile.to must stay inside the artifacts directory: {e}"
+                    ))
+                })?;
+                let data = self.driver.pull_file(device_id, id, path).await?;
+                let dest = PathBuf::from(&self.config.artifacts.output_dir).join(to);
+                let write = async {
+                    if let Some(dir) = dest.parent() {
+                        tokio::fs::create_dir_all(dir).await?;
+                    }
+                    tokio::fs::write(&dest, data).await
+                };
+                write.await.map_err(|e| {
+                    AtalantaError::Config(format!("pullFile: can't write {}: {e}", dest.display()))
+                })
             }
             Action::SetNetwork { state } => self.driver.set_network(device_id, *state).await,
             Action::Wait { ms } => {

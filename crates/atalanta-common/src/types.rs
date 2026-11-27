@@ -703,6 +703,22 @@ pub fn validate_locale_tag(tag: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// A `pushFile`/`pullFile` path: relative, with no `.`, `..` or empty
+/// part, so it can't leave the directory it is joined to.
+pub fn validate_relative_path(path: &str) -> std::result::Result<(), String> {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path
+            .split('/')
+            .any(|c| c.is_empty() || c == "." || c == "..")
+    {
+        return Err(format!(
+            "{path:?} must be a relative path with no '.', '..' or empty parts"
+        ));
+    }
+    Ok(())
+}
+
 /// An action to perform on the device.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -871,6 +887,19 @@ pub enum Action {
     /// Switch the device's network off or back on (`setNetwork`).
     SetNetwork {
         state: NetworkState,
+    },
+    /// Copy a host file into the app's data container (`pushFile`).
+    PushFile {
+        app_id: String,
+        from: String,
+        path: String,
+    },
+    /// Copy a file out of the app's data container into the artifacts
+    /// directory (`pullFile`).
+    PullFile {
+        app_id: String,
+        path: String,
+        to: Option<String>,
     },
     Wait {
         ms: u64,
@@ -1069,9 +1098,27 @@ impl std::fmt::Display for DeviceState {
 #[cfg(test)]
 mod tests {
     use super::{
-        glob_match, validate_launch_arg_name, Element, FocusCheck, Key, LaunchArg, LaunchArgs,
-        MockRule, Platform, Rect,
+        glob_match, validate_launch_arg_name, validate_relative_path, Element, FocusCheck, Key,
+        LaunchArg, LaunchArgs, MockRule, Platform, Rect,
     };
+
+    #[test]
+    fn container_paths_stay_relative() {
+        assert!(validate_relative_path("a/b.txt").is_ok());
+        assert!(validate_relative_path("Documents/seed.json").is_ok());
+        for bad in [
+            "",
+            "/etc/x",
+            "../x",
+            "a/../../x",
+            "./a",
+            "a//b",
+            "a/",
+            "a/.",
+        ] {
+            assert!(validate_relative_path(bad).is_err(), "{bad}");
+        }
+    }
 
     /// `without_children` copies every field but the subtree: a field added
     /// to `Element` and forgotten there would show up here.

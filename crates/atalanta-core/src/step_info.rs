@@ -119,6 +119,8 @@ pub(crate) fn action_name(action: &Action) -> String {
         Action::SendPush { app_id, .. } if app_id.is_empty() => "sendPush(app)".to_string(),
         Action::SendPush { app_id, .. } => format!("sendPush({app_id})"),
         Action::SetNetwork { state } => format!("setNetwork({state})"),
+        Action::PushFile { path, .. } => format!("pushFile({path})"),
+        Action::PullFile { path, .. } => format!("pullFile({path})"),
         Action::Wait { .. } => "wait".to_string(),
         Action::RunFlow { .. } => "runFlow".to_string(),
         Action::TapXY { x, y } => format!("tapXY({x},{y})"),

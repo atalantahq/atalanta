@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use atalanta_common::{
-    validate_launch_arg_name, validate_locale_tag, Action, Appearance, AtalantaError, Direction,
-    Flow, Key, LaunchArg, LaunchArgs, NaturalKind, NetworkState, Orientation, Platform, Result,
-    Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase, TestSuite,
+    validate_launch_arg_name, validate_locale_tag, validate_relative_path, Action, Appearance,
+    AtalantaError, Direction, Flow, Key, LaunchArg, LaunchArgs, NaturalKind, NetworkState,
+    Orientation, Platform, Result, Selector, SourcePos, Step, SuiteConfig, SuiteResult, TestCase,
+    TestSuite,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -551,6 +552,8 @@ pub const ACTION_KEYS: &[&str] = &[
     "assertClipboard",
     "sendPush",
     "setNetwork",
+    "pushFile",
+    "pullFile",
     "pressKey",
     "hideKeyboard",
     "wait",
@@ -754,6 +757,12 @@ where
         NameOr::Full(w) => Ok(w.value),
         NameOr::Null => Err(de::Error::custom("data: expected a value")),
     }
+}
+
+fn check_container_path<E: de::Error>(field: &str, path: &str) -> std::result::Result<(), E> {
+    validate_relative_path(path).map_err(|e| {
+        de::Error::custom(format!("{field} must stay inside the app's container: {e}"))
+    })
 }
 
 /// A value written either as a plain string or as a map.
@@ -1115,6 +1124,39 @@ where
             Ok(Action::SendPush {
                 app_id: v.app_id,
                 payload: v.payload,
+            })
+        }
+        "pushFile" => {
+            let v: PushFileDsl = map.next_value()?;
+            check_container_path("pushFile.path", &v.path)?;
+            Ok(Action::PushFile {
+                app_id: v.app_id,
+                from: v.from,
+                path: v.path,
+            })
+        }
+        "pullFile" => {
+            let v = match name_or::<A, PullFileDsl>(map, key)? {
+                NameOr::Name(path) => PullFileDsl {
+                    path,
+                    to: None,
+                    app_id: String::new(),
+                },
+                NameOr::Full(v) => v,
+                NameOr::Null => return Err(de::Error::custom("pullFile: expected a path")),
+            };
+            check_container_path("pullFile.path", &v.path)?;
+            if let Some(to) = &v.to {
+                validate_relative_path(to).map_err(|e| {
+                    de::Error::custom(format!(
+                        "pullFile.to must stay inside the artifacts directory: {e}"
+                    ))
+                })?;
+            }
+            Ok(Action::PullFile {
+                app_id: v.app_id,
+                path: v.path,
+                to: v.to,
             })
         }
         "setNetwork" => {
@@ -1597,6 +1639,25 @@ struct SwipeDsl {
     to: Option<Coords>,
     #[serde(default)]
     within: Option<SelectorDsl>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PushFileDsl {
+    from: String,
+    path: String,
+    #[serde(default)]
+    app_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullFileDsl {
+    path: String,
+    #[serde(default)]
+    to: Option<String>,
+    #[serde(default)]
+    app_id: String,
 }
 
 #[derive(Deserialize)]
@@ -3393,6 +3454,46 @@ tests:
         let err = one_step("setNetwork: airplane").unwrap_err().to_string();
         assert!(err.contains("online") && err.contains("offline"), "{err}");
         assert!(one_step("setNetwork: { state: offline }").is_err());
+    }
+
+    #[test]
+    fn push_and_pull_file_parse() {
+        use atalanta_common::Action;
+        assert_eq!(
+            one_step("pushFile: { from: fixtures/seed.json, path: Documents/seed.json }").unwrap(),
+            Action::PushFile {
+                app_id: String::new(),
+                from: "fixtures/seed.json".into(),
+                path: "Documents/seed.json".into(),
+            }
+        );
+        assert_eq!(
+            one_step("pullFile: Documents/export.csv").unwrap(),
+            Action::PullFile {
+                app_id: String::new(),
+                path: "Documents/export.csv".into(),
+                to: None,
+            }
+        );
+        assert_eq!(
+            one_step("pullFile: { path: Library/log.txt, to: logs/app.txt, appId: com.x }")
+                .unwrap(),
+            Action::PullFile {
+                app_id: "com.x".into(),
+                path: "Library/log.txt".into(),
+                to: Some("logs/app.txt".into()),
+            }
+        );
+        let err = one_step("pullFile: ../secret").unwrap_err();
+        assert!(
+            err.contains("pullFile.path must stay inside the app's container"),
+            "{err}"
+        );
+        let err = one_step("pushFile: { from: a, path: /etc/hosts }").unwrap_err();
+        assert!(err.contains("pushFile.path must stay inside"), "{err}");
+        assert!(one_step("pullFile: { path: a.txt, to: ../a.txt }").is_err());
+        assert!(one_step("pullFile: { path: a.txt, bogus: 1 }").is_err());
+        assert!(one_step("pushFile: { path: a.txt }").is_err());
     }
 
     #[test]

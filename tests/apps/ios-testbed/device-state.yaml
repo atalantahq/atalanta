@@ -60,3 +60,14 @@ tests:
             aps:
               alert: { title: "Order shipped", body: "Track it" }
       - assertVisible: { id: "push_value", text: "Order shipped" }
+
+  - name: push_and_pull_file
+    tags: [device-state, testbed]
+    steps:
+      - launchApp: {}
+      - pushFile: { from: fixtures/pushed.txt, path: Documents/pushed.txt }
+      - tap: { id: "menu.Device" }
+      - tap: { id: "read_file" }
+      - assertVisible: { id: "file_value", text: "pushed-by-atalanta" }
+      - tap: { id: "write_file" }
+      - pullFile: { path: Documents/from-app.txt, to: pulled/from-app.txt }

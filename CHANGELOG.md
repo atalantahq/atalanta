@@ -34,6 +34,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `setClipboard` and `assertClipboard` (iOS simulator and Chrome).
 - `sendPush: { payload }` sends a push notification to the app on an iOS simulator (`simctl push`).
 - `setNetwork: offline|online` (Android Wi-Fi and mobile data, Chrome's current tab).
+- `pushFile` and `pullFile` copy files into and out of the app's data container (iOS simulator; Android for debuggable builds).
 
 ### Changed
 

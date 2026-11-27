@@ -2241,6 +2241,81 @@ impl PlatformDriver for AndroidDriver {
             .map(|_| ())
     }
 
+    async fn push_file(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        path: &str,
+        data: &[u8],
+    ) -> Result<()> {
+        check_run_as_path(app_id, path)?;
+        let local = crate::tree_server::write_private_temp("atalanta-push", "", data)
+            .map_err(|e| AtalantaError::Config(format!("pushFile: temp file: {e}")))?;
+        let remote = format!(
+            "/data/local/tmp/atalanta-push-{}",
+            uuid::Uuid::new_v4().simple()
+        );
+        let pushed = self
+            .adb
+            .run_device(device_id, &["push", &local.to_string_lossy(), &remote])
+            .await;
+        let _ = std::fs::remove_file(&local);
+        pushed?;
+        let dir = path.rsplit_once('/').map_or(".", |(d, _)| d);
+        let copy = format!(
+            "mkdir -p {} && cp {} {} && echo atalanta-pushed",
+            shell::quote(dir),
+            shell::quote(&remote),
+            shell::quote(path)
+        );
+        // run-as reads the file as the app, so it must be world-readable.
+        let out = self
+            .adb
+            .run_device(
+                device_id,
+                &[
+                    "shell",
+                    &format!(
+                        "chmod 644 {r} && run-as {app_id} sh -c {} 2>&1; rm -f {r}",
+                        shell::quote(&copy),
+                        r = shell::quote(&remote)
+                    ),
+                ],
+            )
+            .await?;
+        if out.contains("atalanta-pushed") {
+            return Ok(());
+        }
+        Err(run_as_failure(device_id, app_id, "pushFile", out.trim()))
+    }
+
+    async fn pull_file(&self, device_id: &str, app_id: &str, path: &str) -> Result<Vec<u8>> {
+        check_run_as_path(app_id, path)?;
+        let q = shell::quote(path);
+        // exec-out mixes stderr into the bytes, so ask first whether the file is there.
+        let out = self
+            .adb
+            .run_device(
+                device_id,
+                &[
+                    "shell",
+                    &format!("if run-as {app_id} test -f {q} 2>&1; then echo atalanta-found; fi"),
+                ],
+            )
+            .await?;
+        if !out.contains("atalanta-found") {
+            if out.trim().is_empty() {
+                return Err(AtalantaError::Config(format!(
+                    "{path} not found in {app_id}'s container"
+                )));
+            }
+            return Err(run_as_failure(device_id, app_id, "pullFile", out.trim()));
+        }
+        self.adb
+            .exec_out(device_id, &format!("run-as {app_id} cat {q}"))
+            .await
+    }
+
     async fn set_network(
         &self,
         device_id: &str,
@@ -3114,6 +3189,31 @@ fn keyguard_showing(dump: &str) -> bool {
     })
 }
 
+fn check_run_as_path(app_id: &str, path: &str) -> Result<()> {
+    shell::validate_app_id(app_id)?;
+    validate_relative_path(path).map_err(|e| {
+        AtalantaError::Config(format!(
+            "the path must stay inside the app's container: {e}"
+        ))
+    })
+}
+
+fn run_as_failure(device_id: &str, app_id: &str, step: &str, out: &str) -> AtalantaError {
+    if ["not debuggable", "unknown package", "not an application"]
+        .iter()
+        .any(|m| out.contains(m))
+    {
+        return AtalantaError::Config(format!(
+            "pushFile/pullFile need a debuggable build of {app_id} (run-as)"
+        ));
+    }
+    AtalantaError::CommandFailed {
+        device_id: device_id.into(),
+        command: step.into(),
+        detail: out.into(),
+    }
+}
+
 #[cfg(test)]
 mod launch_tests {
     use super::*;
@@ -3985,6 +4085,95 @@ mod app_id_tests {
             .unwrap_err();
         assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
         assert!(fake.calls("cmd").is_empty());
+    }
+
+    #[tokio::test]
+    async fn pull_file_reads_through_run_as() {
+        let fake = FakeAdb::new("pull-file");
+        fake.stub("run-as", "shift; exec \"$@\"");
+        std::fs::create_dir_all(fake.dir.join("device/files")).unwrap();
+        std::fs::write(fake.dir.join("device/files/a b.bin"), b"\x00\r\nraw").unwrap();
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        assert_eq!(
+            d.pull_file("emulator-5554", "com.x", "files/a b.bin")
+                .await
+                .unwrap(),
+            b"\x00\r\nraw"
+        );
+        assert_eq!(
+            fake.calls("run-as"),
+            [
+                "RUN_AS:[com.x][test][-f][files/a b.bin]",
+                "RUN_AS:[com.x][cat][files/a b.bin]"
+            ],
+            "{}",
+            fake.log()
+        );
+        let err = d
+            .pull_file("emulator-5554", "com.x", "files/none")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, AtalantaError::Config(m) if m == "files/none not found in com.x's container"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn push_file_copies_from_a_temp_file_as_the_app() {
+        let fake = FakeAdb::new("push-file");
+        fake.stub("adb-push", "");
+        fake.stub("chmod", "");
+        fake.stub("run-as", "echo atalanta-pushed");
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        d.push_file("emulator-5554", "com.x", "files/it's.json", b"{}")
+            .await
+            .unwrap();
+        let push = fake.calls("adb-push");
+        assert_eq!(push.len(), 1, "{}", fake.log());
+        let remote = push[0].rsplit('[').next().unwrap().trim_end_matches(']');
+        assert!(
+            remote.starts_with("/data/local/tmp/atalanta-push-"),
+            "{remote}"
+        );
+        assert_eq!(
+            fake.calls("run-as"),
+            [format!(
+                "RUN_AS:[com.x][sh][-c][mkdir -p 'files' && cp '{remote}' 'files/it'\\''s.json' && echo atalanta-pushed]"
+            )],
+            "{}",
+            fake.log()
+        );
+        assert!(
+            fake.log().contains(&format!("rm -f '{remote}'")),
+            "{}",
+            fake.log()
+        );
+    }
+
+    #[tokio::test]
+    async fn run_as_on_a_release_build_is_a_config_error() {
+        let fake = FakeAdb::new("run-as-release");
+        fake.stub(
+            "run-as",
+            "echo \"run-as: package not debuggable: $1\" >&2; exit 1",
+        );
+        let d = AndroidDriver::with_backend(Box::new(Adb::with_path(fake.path())));
+        let err = d
+            .pull_file("emulator-5554", "com.x", "a.txt")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, AtalantaError::Config(m) if m.contains("debuggable build of com.x")),
+            "{err}"
+        );
+        fake.stub("adb-push", "");
+        fake.stub("chmod", "");
+        let err = d
+            .push_file("emulator-5554", "com.x", "a.txt", b"x")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Config(_)), "{err}");
     }
 
     #[tokio::test]

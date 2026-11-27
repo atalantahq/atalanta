@@ -44,6 +44,8 @@ pub fn action_doc(action: &str) -> &'static str {
         "setClipboard" => "Put text on the clipboard: iOS simulator, Chrome.",
         "assertClipboard" => "Fail unless the clipboard holds exactly this text: iOS simulator, Chrome.",
         "setNetwork" => "Switch the device's network `offline` or back `online`; it stays so after the test: Android (Wi-Fi and mobile data), Chrome (the current tab).",
+        "pushFile" => "Copy a host file (`from`, relative to the suite) to `path` inside the app's data container: iOS simulator, Android (debuggable apps).",
+        "pullFile" => "Copy `path` from the app's data container into the artifacts directory (`to`, default its file name): iOS simulator, Android (debuggable apps).",
         "sendPush" => "Send a push notification payload to the app (`aps` etc.): iOS simulator only.",
         "pressKey" => "Press a key (`back`, `home`, `enter`, …).",
         "hideKeyboard" => "Hide the soft keyboard if one is showing (Android only for now: Escape, then Back if it stays up); a no-op when none is.",

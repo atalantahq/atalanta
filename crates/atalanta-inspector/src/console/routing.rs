@@ -355,6 +355,12 @@ impl PlatformDriver for RoutingDriver {
     async fn set_network(&self, id: &str, state: atalanta_common::NetworkState) -> Result<()> {
         self.of(id)?.set_network(id, state).await
     }
+    async fn push_file(&self, id: &str, app_id: &str, path: &str, data: &[u8]) -> Result<()> {
+        self.of(id)?.push_file(id, app_id, path, data).await
+    }
+    async fn pull_file(&self, id: &str, app_id: &str, path: &str) -> Result<Vec<u8>> {
+        self.of(id)?.pull_file(id, app_id, path).await
+    }
     async fn tap_xy(&self, id: &str, x: i32, y: i32) -> Result<()> {
         self.of(id)?.tap_xy(id, x, y).await
     }

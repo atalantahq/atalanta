@@ -1069,6 +1069,31 @@ impl PlatformDriver for ResilientDriver {
         .await
     }
 
+    async fn push_file(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        path: &str,
+        data: &[u8],
+    ) -> Result<()> {
+        let did = device_id.to_string();
+        self.with_once(device_id, || {
+            let inner = self.inner.clone();
+            async move { inner.push_file(&did, app_id, path, data).await }
+        })
+        .await
+    }
+
+    async fn pull_file(&self, device_id: &str, app_id: &str, path: &str) -> Result<Vec<u8>> {
+        let did = device_id.to_string();
+        self.with_retry(device_id, || {
+            let did = did.clone();
+            let inner = self.inner.clone();
+            async move { inner.pull_file(&did, app_id, path).await }
+        })
+        .await
+    }
+
     async fn tap_xy(&self, device_id: &str, x: i32, y: i32) -> Result<()> {
         let did = device_id.to_string();
         self.with_once(device_id, || {
@@ -1346,6 +1371,12 @@ mod tests {
         }
         async fn set_network(&self, _: &str, _: crate::types::NetworkState) -> Result<()> {
             Ok(())
+        }
+        async fn push_file(&self, _: &str, _: &str, _: &str, _: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        async fn pull_file(&self, _: &str, _: &str, _: &str) -> Result<Vec<u8>> {
+            Ok(b"pulled".to_vec())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
             Ok(())
@@ -1773,6 +1804,15 @@ mod tests {
         d.set_network("d", crate::types::NetworkState::Offline)
             .await
             .unwrap();
+        assert_eq!(inner.calls(), 0, "no spurious lookups");
+    }
+
+    #[tokio::test]
+    async fn push_and_pull_file_are_forwarded() {
+        let inner = Arc::new(FailingFind::new(not_found));
+        let d = ResilientDriver::new(inner.clone());
+        d.push_file("d", "com.x", "a.txt", b"hi").await.unwrap();
+        assert_eq!(d.pull_file("d", "com.x", "a.txt").await.unwrap(), b"pulled");
         assert_eq!(inner.calls(), 0, "no spurious lookups");
     }
 

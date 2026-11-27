@@ -455,6 +455,26 @@ pub trait PlatformDriver: Send + Sync {
         ))
     }
 
+    /// `pushFile`: write `data` to `path` inside the app's data container.
+    async fn push_file(
+        &self,
+        _device_id: &str,
+        _app_id: &str,
+        _path: &str,
+        _data: &[u8],
+    ) -> Result<()> {
+        Err(AtalantaError::Unsupported(
+            "pushFile works only on an iOS simulator and Android".into(),
+        ))
+    }
+
+    /// `pullFile`: the bytes of `path` inside the app's data container.
+    async fn pull_file(&self, _device_id: &str, _app_id: &str, _path: &str) -> Result<Vec<u8>> {
+        Err(AtalantaError::Unsupported(
+            "pullFile works only on an iOS simulator and Android".into(),
+        ))
+    }
+
     // Raw actions (for WebView / non-accessible UI)
     async fn tap_xy(&self, _device_id: &str, _x: i32, _y: i32) -> Result<()> {
         Err(AtalantaError::Unsupported(

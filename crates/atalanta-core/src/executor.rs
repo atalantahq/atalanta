@@ -2052,6 +2052,7 @@ fn is_read_only(action: &Action) -> bool {
             | Action::AssertScreenshot { .. }
             | Action::AssertSystemState { .. }
             | Action::Screenshot { .. }
+            | Action::PullFile { .. }
     )
 }
 

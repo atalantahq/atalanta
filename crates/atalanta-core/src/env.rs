@@ -803,6 +803,18 @@ fn interpolate_action(
         | Action::SetNetwork { .. } => {}
         Action::SetLocale { locale } => *locale = f(locale)?,
         Action::SetClipboard { text } => *text = f(text)?,
+        Action::PushFile { app_id, from, path } => {
+            *app_id = f(app_id)?;
+            *from = f(from)?;
+            *path = f(path)?;
+        }
+        Action::PullFile { app_id, path, to } => {
+            *app_id = f(app_id)?;
+            *path = f(path)?;
+            if let Some(to) = to {
+                *to = f(to)?;
+            }
+        }
         Action::SendPush { app_id, payload } => {
             *app_id = f(app_id)?;
             interpolate_json_strings(payload, f)?;

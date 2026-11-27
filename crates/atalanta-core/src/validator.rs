@@ -368,6 +368,11 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             Action::SetNetwork { .. } if headless || platform == Some(Platform::Ios) => {
                 Can::Never("setNetwork works only on Android and in Chrome: an iOS simulator uses the Mac's network")
             }
+            Action::PushFile { .. } | Action::PullFile { .. }
+                if headless || platform == Some(Platform::Web) =>
+            {
+                Can::Never("pushFile and pullFile work only on an iOS simulator and Android")
+            }
             Action::SaveState { .. } | Action::RestoreState { .. }
                 if headless || platform == Some(Platform::Web) =>
             {
@@ -394,6 +399,8 @@ fn capabilities(suite: &TestSuite) -> Vec<(&str, usize, &Step, Can)> {
             | Action::AssertClipboard { .. }
             | Action::SendPush { .. }
             | Action::SetNetwork { .. }
+            | Action::PushFile { .. }
+            | Action::PullFile { .. }
                 if bridge =>
             {
                 Can::Maybe("the React Native/Flutter driver may not support this step")
@@ -757,7 +764,9 @@ fn validate_step(
         | Action::SetClipboard { .. }
         | Action::AssertClipboard { .. }
         | Action::SendPush { .. }
-        | Action::SetNetwork { .. } => {}
+        | Action::SetNetwork { .. }
+        | Action::PushFile { .. }
+        | Action::PullFile { .. } => {}
         Action::Repeat { while_, steps, .. } => {
             for sel in while_
                 .iter()

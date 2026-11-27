@@ -1541,6 +1541,29 @@ impl IosDriver {
         Ok(path)
     }
 
+    /// The app's data container, canonical, for `pushFile`/`pullFile`.
+    async fn data_container(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        path: &str,
+    ) -> Result<std::path::PathBuf> {
+        if is_physical(device_id) {
+            return Err(AtalantaError::Unsupported(
+                "pushFile/pullFile need a simulator on iOS".into(),
+            ));
+        }
+        atalanta_common::validate_relative_path(path).map_err(|e| {
+            AtalantaError::Config(format!(
+                "the path must stay inside the app's container: {e}"
+            ))
+        })?;
+        let root = self.app_container(device_id, app_id, "data").await?;
+        tokio::fs::canonicalize(&root)
+            .await
+            .map_err(|e| AtalantaError::Config(format!("{app_id}'s data container {root}: {e}")))
+    }
+
     /// A simulator app that isn't installed is a config error naming it.
     /// WDA opens a session for it, and its launch route answers OK, so the
     /// missing app read as "crashed" (Clock on an iOS 26 simulator). Once
@@ -3263,11 +3286,73 @@ impl PlatformDriver for IosDriver {
             .push(device_id, app_id, payload.to_string().as_bytes())
             .await
     }
+    async fn push_file(
+        &self,
+        device_id: &str,
+        app_id: &str,
+        path: &str,
+        data: &[u8],
+    ) -> Result<()> {
+        let root = self.data_container(device_id, app_id, path).await?;
+        let dest = root.join(path);
+        let failed = |e: std::io::Error| AtalantaError::CommandFailed {
+            device_id: device_id.into(),
+            command: "pushFile".into(),
+            detail: format!("{}: {e}", dest.display()),
+        };
+        let parent = dest.parent().expect("a joined relative path has a parent");
+        tokio::fs::create_dir_all(parent).await.map_err(failed)?;
+        let inside = match tokio::fs::canonicalize(&dest).await {
+            Ok(p) => p,
+            Err(_) => tokio::fs::canonicalize(parent)
+                .await
+                .map_err(failed)?
+                .join(dest.file_name().expect("no `..` parts")),
+        };
+        if !inside.starts_with(&root) {
+            return Err(outside_container(path, app_id));
+        }
+        tokio::fs::write(&inside, data).await.map_err(failed)
+    }
+    async fn pull_file(&self, device_id: &str, app_id: &str, path: &str) -> Result<Vec<u8>> {
+        let root = self.data_container(device_id, app_id, path).await?;
+        let file = match tokio::fs::canonicalize(root.join(path)).await {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(AtalantaError::Config(format!(
+                    "{path} not found in {app_id}'s container"
+                )))
+            }
+            Err(e) => {
+                return Err(AtalantaError::CommandFailed {
+                    device_id: device_id.into(),
+                    command: "pullFile".into(),
+                    detail: format!("{path}: {e}"),
+                })
+            }
+        };
+        if !file.starts_with(&root) {
+            return Err(outside_container(path, app_id));
+        }
+        tokio::fs::read(&file)
+            .await
+            .map_err(|e| AtalantaError::CommandFailed {
+                device_id: device_id.into(),
+                command: "pullFile".into(),
+                detail: format!("{path}: {e}"),
+            })
+    }
     async fn set_network(&self, _: &str, _: atalanta_common::NetworkState) -> Result<()> {
         Err(AtalantaError::Unsupported(
             "setNetwork isn't supported on iOS: a simulator uses the Mac's network".into(),
         ))
     }
+}
+
+fn outside_container(path: &str, app_id: &str) -> AtalantaError {
+    AtalantaError::Config(format!(
+        "{path} leads outside {app_id}'s container (a symlink?)"
+    ))
 }
 
 /// Copy the contents of `from` into `to` (created if needed) as APFS
@@ -4890,6 +4975,87 @@ mod sync_port_tests {
         let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
         d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
         assert_eq!(d.clipboard(SIM).await.unwrap(), "two\nlines\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A simulator whose data container for every app is `container`.
+    fn with_container(dir: &std::path::Path, container: &std::path::Path) -> IosDriver {
+        let xcrun = dir.join("xcrun");
+        crate::write_stub(
+            &xcrun,
+            &format!(
+                "[ \"$2\" = get_app_container ] && echo '{}'",
+                container.display()
+            ),
+        );
+        let mut d = IosDriver::with_wda_url("http://127.0.0.1:9");
+        d.simctl = Simctl::with_xcrun(xcrun.to_str().unwrap());
+        d
+    }
+
+    #[tokio::test]
+    async fn files_round_trip_through_the_data_container() {
+        let dir = std::env::temp_dir().join(format!(
+            "atalanta-files_round_trip_thr-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let container = dir.as_path().join("data");
+        std::fs::create_dir_all(&container).unwrap();
+        let d = with_container(dir.as_path(), &container);
+        d.push_file(SIM, "com.x", "Documents/deep/seed.json", b"{}")
+            .await
+            .unwrap();
+        assert_eq!(
+            std::fs::read(container.join("Documents/deep/seed.json")).unwrap(),
+            b"{}"
+        );
+        assert_eq!(
+            d.pull_file(SIM, "com.x", "Documents/deep/seed.json")
+                .await
+                .unwrap(),
+            b"{}"
+        );
+        let err = d.pull_file(SIM, "com.x", "nope.txt").await.unwrap_err();
+        assert!(
+            matches!(&err, AtalantaError::Config(m) if m == "nope.txt not found in com.x's container"),
+            "{err}"
+        );
+        let err = d.pull_file(SIM, "com.x", "../x").await.unwrap_err();
+        assert!(matches!(err, AtalantaError::Config(_)), "{err}");
+        let err = d
+            .pull_file("00008110-000864C80A80802E", "com.x", "a.txt")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Unsupported(_)), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_symlink_out_of_the_container_is_refused() {
+        let dir = std::env::temp_dir().join(format!(
+            "atalanta-a_symlink_out_of_the-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let container = dir.as_path().join("data");
+        let outside = dir.as_path().join("outside");
+        std::fs::create_dir_all(&container).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), b"secret").unwrap();
+        std::os::unix::fs::symlink(&outside, container.join("link")).unwrap();
+        let d = with_container(dir.as_path(), &container);
+        let err = d
+            .pull_file(SIM, "com.x", "link/secret.txt")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Config(_)), "{err}");
+        let err = d
+            .push_file(SIM, "com.x", "link/new.txt", b"x")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AtalantaError::Config(_)), "{err}");
+        assert!(!outside.join("new.txt").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

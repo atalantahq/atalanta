@@ -174,6 +174,27 @@ fn action_arg(action: &str) -> Value {
             }),
             &["payload"],
         ),
+        "pushFile" => obj(
+            json!({
+                "from": { "type": "string", "description": "Host file, relative to the suite file" },
+                "path": { "type": "string", "description": "Relative path inside the app's data container" },
+                "appId": { "type": "string" }
+            }),
+            &["from", "path"],
+        ),
+        "pullFile" => json!({
+            "oneOf": [
+                { "type": "string" },
+                obj(
+                    json!({
+                        "path": { "type": "string", "description": "Relative path inside the app's data container" },
+                        "to": { "type": "string", "description": "Relative to the artifacts directory (default: the file name of `path`)" },
+                        "appId": { "type": "string" }
+                    }),
+                    &["path"],
+                )
+            ]
+        }),
         "setNetwork" => json!({
             "type": "string",
             "enum": ["offline", "online"]
@@ -1009,6 +1030,8 @@ mod tests {
                 "setLocale" => format!("{a}: fr-FR"),
                 "setOrientation" => format!("{a}: portrait"),
                 "setNetwork" => format!("{a}: offline"),
+                "pushFile" => format!("{a}: {{ from: seed.json, path: Documents/seed.json }}"),
+                "pullFile" => format!("{a}: Documents/export.csv"),
                 "sendPush" => {
                     format!("{a}: {{ payload: {{ aps: {{ alert: \"Hi\" }}}}, appId: com.example.app }}")
                 }

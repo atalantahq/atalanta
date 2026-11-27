@@ -290,6 +290,26 @@ Switch the device's network `offline` or back `online`; it stays so after the te
 
 Argument: one of `offline`, `online`.
 
+### `pushFile`
+
+Copy a host file (`from`, relative to the suite) to `path` inside the app's data container: iOS simulator, Android (debuggable apps).
+
+Argument: map: `appId`?, `from`, `path`.
+
+- `appId` (string)
+- `from` (string) - Host file, relative to the suite file
+- `path` (string) - Relative path inside the app's data container
+
+### `pullFile`
+
+Copy `path` from the app's data container into the artifacts directory (`to`, default its file name): iOS simulator, Android (debuggable apps).
+
+Argument: string or map: `appId`?, `path`, `to`?.
+
+- `appId` (string)
+- `path` (string) - Relative path inside the app's data container
+- `to` (string) - Relative to the artifacts directory (default: the file name of `path`)
+
 ### `pressKey`
 
 Press a key (`back`, `home`, `enter`, …).

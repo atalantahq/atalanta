@@ -34,6 +34,8 @@ pub trait AdbBackend: Send + Sync {
     async fn screenshot(&self, device_id: &str) -> Result<Vec<u8>>;
     async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)>;
     async fn run_device(&self, device_id: &str, args: &[&str]) -> Result<String>;
+    /// `adb exec-out <command>`: stdout byte for byte (stderr mixed in).
+    async fn exec_out(&self, device_id: &str, command: &str) -> Result<Vec<u8>>;
     async fn batch_shell(&self, device_id: &str, commands: &[&str]) -> Result<String>;
 
     /// Collect resource metrics (heap, PSS, CPU) for a package.
@@ -102,6 +104,9 @@ impl AdbBackend for crate::adb::Adb {
     async fn run_device(&self, device_id: &str, args: &[&str]) -> Result<String> {
         self.run_device(device_id, args).await
     }
+    async fn exec_out(&self, device_id: &str, command: &str) -> Result<Vec<u8>> {
+        self.exec_out(device_id, command).await
+    }
     async fn batch_shell(&self, device_id: &str, commands: &[&str]) -> Result<String> {
         self.batch_shell(device_id, commands).await
     }
@@ -167,6 +172,9 @@ impl AdbBackend for crate::async_adb::AsyncAdb {
     }
     async fn run_device(&self, device_id: &str, args: &[&str]) -> Result<String> {
         self.run_device(device_id, args).await
+    }
+    async fn exec_out(&self, device_id: &str, command: &str) -> Result<Vec<u8>> {
+        self.shell_raw(device_id, command).await
     }
     async fn batch_shell(&self, device_id: &str, commands: &[&str]) -> Result<String> {
         self.batch_shell(device_id, commands).await

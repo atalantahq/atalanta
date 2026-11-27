@@ -399,6 +399,23 @@ radios can't be switched from the host.
 - setNetwork: online
 ```
 
+`pushFile` copies a host file into the app's data container and `pullFile` copies one out into the run's artifacts
+directory:
+
+```yaml
+- pushFile: { from: fixtures/seed.json, path: Documents/seed.json }
+- pullFile: Documents/export.csv                        # lands as <artifacts dir>/export.csv
+- pullFile: { path: Library/Caches/log.txt, to: logs/app.txt, appId: com.example.other }
+```
+
+`path` is relative to the container: on an iOS simulator the app's data container (`simctl get_app_container … data`,
+so `Documents/`, `Library/`, `tmp/`), on Android the app's data directory (`/data/user/0/<package>`, so `files/`,
+`cache/`, `shared_prefs/`). It can't be absolute or have `.`, `..` or empty parts, and a symlink leading out of the
+container is refused. `from` is relative to the suite file (absolute paths work too); `to` is relative to the artifacts
+directory and defaults to the file name of `path`, with parent directories created. `appId` defaults to the test's
+app. Android reaches the container through `run-as`, so the app must be a debuggable build; a real iPhone and the
+browser can't do either step.
+
 ## HTTP and API tests
 
 An `http` step sends one request and checks the response. It works in any test: seed data through the API, then check it on screen. A suite whose tests have only `http` steps (with `wait` and `setConfig`) is an API test suite. It runs with no device, may leave out `appId`, and `--parallel N` runs N tests at once.

@@ -3806,6 +3806,240 @@
         },
         {
           "additionalProperties": false,
+          "description": "Copy a host file (`from`, relative to the suite) to `path` inside the app's data container: iOS simulator, Android (debuggable apps).",
+          "properties": {
+            "checkpoint": {
+              "description": "The claim an AI check confirms after this step under verify: checkpoints or strict (on natural-language steps also true: their own waitUntil or intent)",
+              "type": "string"
+            },
+            "optional": {
+              "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it",
+              "type": "boolean"
+            },
+            "pushFile": {
+              "additionalProperties": false,
+              "properties": {
+                "appId": {
+                  "type": "string"
+                },
+                "from": {
+                  "description": "Host file, relative to the suite file",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Relative path inside the app's data container",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "path"
+              ],
+              "type": "object"
+            },
+            "settle": {
+              "description": "This step's settle: none (act and move on), auto, or its own timings",
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "off",
+                    "auto"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "cap_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quietMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quiet_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactionMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reaction_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "timeout_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "pushFile"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Copy `path` from the app's data container into the artifacts directory (`to`, default its file name): iOS simulator, Android (debuggable apps).",
+          "properties": {
+            "checkpoint": {
+              "description": "The claim an AI check confirms after this step under verify: checkpoints or strict (on natural-language steps also true: their own waitUntil or intent)",
+              "type": "string"
+            },
+            "optional": {
+              "description": "A failure of this step is a warning; the test goes on. On runFlow: the flow stops at its first failing step and the test goes on after it",
+              "type": "boolean"
+            },
+            "pullFile": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "appId": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Relative path inside the app's data container",
+                      "type": "string"
+                    },
+                    "to": {
+                      "description": "Relative to the artifacts directory (default: the file name of `path`)",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "settle": {
+              "description": "This step's settle: none (act and move on), auto, or its own timings",
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "off",
+                    "auto"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "cap_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quietMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "quiet_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactionMs": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reaction_ms": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "timeout_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "when": {
+              "additionalProperties": false,
+              "description": "Run the step only if this holds (checked for up to 1 s), else skip it; on runFlow, checked once for the whole flow",
+              "minProperties": 1,
+              "properties": {
+                "notVisible": {
+                  "$ref": "#/definitions/selector"
+                },
+                "platform": {
+                  "enum": [
+                    "android",
+                    "ios",
+                    "web",
+                    "Android",
+                    "iOS",
+                    "Web"
+                  ]
+                },
+                "visible": {
+                  "$ref": "#/definitions/selector"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "pullFile"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Press a key (`back`, `home`, `enter`, …).",
           "properties": {
             "checkpoint": {
