@@ -2727,6 +2727,7 @@ static PROFILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// name (a shared `/tmp`) is never used, so they can't read the profile's
 /// cookies and storage.
 fn new_profile_dir() -> std::io::Result<PathBuf> {
+    sweep_stale_profiles(&std::env::temp_dir(), Duration::from_secs(60));
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -2749,6 +2750,47 @@ fn new_profile_dir() -> std::io::Result<PathBuf> {
             Err(e) => return Err(e),
         }
     }
+}
+
+/// Remove `atalanta-chrome-<pid>-*` dirs under `tmp` older than `min_age`
+/// whose process is gone: a killed run can't clean up after itself.
+fn sweep_stale_profiles(tmp: &std::path::Path, min_age: Duration) {
+    let Ok(entries) = std::fs::read_dir(tmp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_string_lossy()
+            .strip_prefix("atalanta-chrome-")
+            .and_then(|rest| rest.split('-').next()?.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age >= min_age);
+        if old && !pid_alive(pid) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+#[cfg(unix)]
+fn pid_alive(pid: i32) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(not(unix))]
+fn pid_alive(_pid: i32) -> bool {
+    true
 }
 
 /// True when `target` differs from `current` only in its fragment, so the
@@ -3478,7 +3520,9 @@ mod tests {
         assert!(super::insecure_certs_from(Some("1")));
         assert!(super::insecure_certs_from(Some("true")));
     }
-    use super::{chrome_arg, remove_profile_dir, same_document, touch_stroke};
+    use super::{
+        chrome_arg, remove_profile_dir, same_document, sweep_stale_profiles, touch_stroke,
+    };
     use atalanta_common::Direction;
 
     /// W2: a touch swipe is the finger moving the named way, through the
@@ -3493,6 +3537,29 @@ mod tests {
             touch_stroke(400, 800, Direction::Left),
             ((280.0, 400.0), (120.0, 400.0))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_sweep_removes_dead_owners_and_keeps_live_ones() {
+        let tmp = std::env::temp_dir().join(format!("atalanta-sweep-test-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
+        let stale = tmp.join(format!("atalanta-chrome-{dead}-0-00000000"));
+        let live = tmp.join(format!("atalanta-chrome-{}-0-00000000", std::process::id()));
+        let other = tmp.join("unrelated");
+        for d in [&stale, &live, &other] {
+            std::fs::create_dir(d).unwrap();
+        }
+        sweep_stale_profiles(&tmp, std::time::Duration::from_secs(60));
+        assert!(stale.exists(), "a young dir is left alone");
+        sweep_stale_profiles(&tmp, std::time::Duration::ZERO);
+        assert!(!stale.exists());
+        assert!(live.exists());
+        assert!(other.exists());
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     /// Flake fix: Chrome's exiting helpers write into the profile dir after
