@@ -100,7 +100,7 @@ When the model answers `done` with `success`, a checker model is asked whether t
 
 The YAML is built as a `serde_yaml` value (no string splicing), parsed and validated before it is written, and checked to contain no secret's value.
 
-- `appId`, then one test named after the goal (`--name` overrides it) with `description:` set to the goal, so `verify: final` can check it later.
+- `appId` (and `config: { platform: web }` for a web session), then one test named after the goal (`--name` overrides it) with `description:` set to the goal, so `verify: final` can check it later.
 - `launchApp` comes first, with `clearState: true` under `--clear-state`. Under `--no-launch` there is no launch step.
 - Every action that worked, with the selector code built for it when it ran.
 - A tap that ran with `force` (a read-only field that reports itself disabled; the session says so in a `note`) is written with `force: true`, or the replay would refuse it as not actionable.

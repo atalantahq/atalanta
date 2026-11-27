@@ -476,10 +476,9 @@ pub fn generate(report: &ExploreReport, opts: &GenOptions) -> Result<Generated> 
         ("description", s(report.goal.trim())),
         ("steps", Value::Sequence(steps)),
     ]);
-    let doc = map(vec![
-        ("appId", s(&report.app_id)),
-        ("tests", Value::Sequence(vec![test])),
-    ]);
+    let mut doc = head(report);
+    doc.push(("tests", Value::Sequence(vec![test])));
+    let doc = map(doc);
     let yaml = serde_yaml::to_string(&doc).map_err(|e| internal(format!("writing YAML: {e}")))?;
     check(&yaml, report)?;
     Ok(Generated {
@@ -487,6 +486,16 @@ pub fn generate(report: &ExploreReport, opts: &GenOptions) -> Result<Generated> 
         origins,
         assertions,
     })
+}
+
+/// `appId`, and the platform when it is the web: a suite without one runs on
+/// a device, so the test wouldn't replay with `atalanta run`.
+fn head(report: &ExploreReport) -> Vec<(&'static str, Value)> {
+    let mut head = vec![("appId", s(&report.app_id))];
+    if report.platform == atalanta_common::Platform::Web {
+        head.push(("config", map(vec![("platform", s("web"))])));
+    }
+    head
 }
 
 /// Every string in `v`, keys included.
@@ -605,17 +614,16 @@ pub fn generate_nl(report: &ExploreReport, opts: &GenOptions) -> Result<String> 
         .name
         .clone()
         .unwrap_or_else(|| report.goal.trim().to_string());
-    let doc = map(vec![
-        ("appId", s(&report.app_id)),
-        (
-            "tests",
-            Value::Sequence(vec![map(vec![
-                ("name", s(&format!("{name} (natural language)"))),
-                ("description", s(report.goal.trim())),
-                ("steps", Value::Sequence(steps)),
-            ])]),
-        ),
-    ]);
+    let mut doc = head(report);
+    doc.push((
+        "tests",
+        Value::Sequence(vec![map(vec![
+            ("name", s(&format!("{name} (natural language)"))),
+            ("description", s(report.goal.trim())),
+            ("steps", Value::Sequence(steps)),
+        ])]),
+    ));
+    let doc = map(doc);
     let yaml = serde_yaml::to_string(&doc).map_err(|e| internal(format!("writing YAML: {e}")))?;
     check(&yaml, report)?;
     Ok(yaml)
@@ -671,6 +679,31 @@ mod tests {
             revisit_turns: 0,
             final_basis: None,
         }
+    }
+
+    #[test]
+    fn a_web_test_names_its_platform() {
+        use atalanta_common::Platform;
+        let platform_of = |yaml: &str| {
+            atalanta_core::parse_suite_from_str(yaml)
+                .unwrap()
+                .config
+                .platform
+        };
+        let mut report = report_with(vec![]);
+        report.app_id = "http://127.0.0.1:8080/".into();
+        report.platform = Platform::Web;
+        let opts = GenOptions::default();
+        assert_eq!(
+            platform_of(&generate(&report, &opts).unwrap().yaml),
+            Some(Platform::Web)
+        );
+        assert_eq!(
+            platform_of(&generate_nl(&report, &opts).unwrap()),
+            Some(Platform::Web)
+        );
+        report.platform = Platform::Android;
+        assert_eq!(platform_of(&generate(&report, &opts).unwrap().yaml), None);
     }
 
     // The scan for a secret's value runs on the YAML as written, where the

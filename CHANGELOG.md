@@ -55,6 +55,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Web: a click that lands before a cross-origin frame has painted is retried; `inputText` no longer types into nothing on a slow machine.
 - Web: Chrome profiles left in the temp dir by a killed run are removed the next time a browser starts.
 - The capability check looks inside a `repeat` body.
+- `atalanta explore` on the web writes `config: { platform: web }` into the test, which otherwise ran on a booted device under `atalanta run`.
 - Web: with `web.browser: firefox`, `mockRequest` and the Chrome-only device-state steps (`setLocation`, `setAppearance`, `setLocale`, `setOrientation`, `setNetwork`, the clipboard steps) are refused by `validate` and before the run, instead of failing mid-run as unsupported on the platform.
 - The HTML report opens each step inside a `repeat` in its own panel and numbers it `3.2`, and `failures.md` names the inner step the same way.
 
