@@ -1,6 +1,6 @@
 # Verification status
 
-Atalanta 0.2.0 is the first release. What has been run, where, and what has not. Last updated 2026-11-24.
+Atalanta is pre-release. What has been run, where, and what has not. Last updated 2026-11-26.
 
 Each feature has one of four states:
 
@@ -15,11 +15,13 @@ Each feature has one of four states:
 |---|---|
 | Android emulators (API 33 and 34, arm64) | Verified for most features. Some recent changes are host tests only; they are listed below. |
 | iOS simulators (iOS 26, Xcode 26) | Verified through WebDriverAgent and AtalantaRunner. Some recent changes are host tests only. |
-| Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox and Safari are not supported yet; they are planned for 0.3.0 ([ROADMAP.md](ROADMAP.md)). |
+| Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox (`web.browser: firefox`, WebDriver BiDi) is new and run locally only; Safari is not supported. |
 | Android hardware | One tablet (Android 14): the Settings app and the trust gates. |
 | iPhone hardware | One iPhone 12 (iOS 26.5, wired): Settings, a test app and the trust gates. The Wi-Fi runner and AtalantaRunner have not been run on a phone. |
-| API tests | Verified against local HTTP servers and a public server over TLS (macOS), and in CI on Linux over TLS to a server with a private CA and to a public one; expired and wrong-host certificates are refused. |
+| API tests | Verified against local HTTP servers on macOS. Not yet run over TLS against a real server. |
 | Device clouds | Not run. |
+
+`atalanta run` and `validate` print an experimental warning for each feature a suite uses that hasn't run on a device yet.
 
 ## By feature
 
@@ -30,9 +32,9 @@ Each feature has one of four states:
 | Parser, validator, schema, selectors, settle, healing, visual comparison | Host tests | Covered on devices indirectly by the smoke and test-app suites |
 | `launchApp` arguments reaching the app | Hardware (iPhone 12), Verified (Android emulator) | — |
 | Parallel runs, sharding, retries on another device | Verified | Large device pools |
-| `http` steps and API-only suites | Verified (local servers and TLS, macOS and Linux) | — |
-| Proxies and custom certificates | Host tests | A real proxy |
-| Memory check (`config.performance`) | Host tests | The profiler on a device; Android only |
+| `http` steps and API-only suites | Verified (local servers and a local TLS server with its own CA, public HTTPS, macOS) | Linux (dogfood.yml, not run yet) |
+| Proxies and custom certificates | Verified for `http` steps (mitmproxy 12.3.1 and a custom CA, macOS, `scripts/tls-api-smoke.sh`) | AI providers through a proxy; Linux (dogfood.yml, not run yet) |
+| Memory check (`config.performance`) | Verified (API 34 emulator: peak PSS and Java heap recorded per test) | A real device; Android only |
 | `exec` step, `drag`, login with keychain and TOTP secrets | Verified (headless Chrome) | Android and iOS |
 | Maestro converter | Host tests | Device-only commands (permissions, media, keychain, airplane mode) |
 | `validate`, `doctor`, `init` | Verified | — |
@@ -41,27 +43,29 @@ Each feature has one of four states:
 
 | Feature | State | Not yet verified |
 |---|---|---|
-| Tree server (UI reads, input, screenshots) | Verified (protocol 19, API 34 emulator); Hardware up to protocol 17 (tablet, Settings) | Protocols 18 and 19 on hardware |
-| Video and logs for failures | Verified, including the video server's mutual handshake (API 34 emulator) | The handshake on hardware |
-| System dialogs and permission prompts | Verified | Localized permission prompts |
+| Tree server (UI reads, input, screenshots) | Verified up to protocol 19 (API 34 emulator, 2026-11-26); Hardware up to 17 (tablet, Settings) | Protocols 18 and 19 on a real device |
+| Video and logs for failures | Verified, with the video server's handshake (API 34 emulator) | The handshake on a real device |
+| System dialogs and permission prompts | Verified; Android grants by button id in any language | Localized prompts on a device |
 | `hideKeyboard`, scrolling with the keyboard up | Verified | Hiding the keyboard before a covered tap; taps forced with `force: true`. iOS has no `hideKeyboard` |
-| Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator, 2026-11-25: frozen at 12:00 and compared, demo mode left after the run) | API 33 and older, hardware |
-| In-app sync probe | Host tests | A real app on a device |
+| Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator after a fix: SystemUI entered demo mode but `sysui_tuner_demo_on` stayed 0, so the freeze was undone; now read from SystemUI's DemoModeController) | A real Android device |
+| In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
 
 ### iOS
 
 | Feature | State | Not yet verified |
 |---|---|---|
 | WebDriverAgent driver | Verified; Hardware (iPhone 12) | — |
-| AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-24, after the fix for the rename that broke its build in 0.2.0) | A real iPhone |
+| AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included); built, signed and launched on an iPhone 12 over Wi-Fi | A full suite on a real iPhone (blocked on Enable UI Automation) |
 | Real iPhones over USB | Hardware (iPhone 12) | — |
-| Real iPhones over Wi-Fi | Host tests | Any phone |
+| Real iPhones over Wi-Fi | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
 | Crash detection on real iPhones | Host tests | Any phone |
 | Tap checks (`ios.verifyTap`) | Verified | A real iPhone |
 | Content under sheets, popovers and alerts | Hardware (iPhone 12, SwiftUI page sheet) | Popovers and in-app alerts |
-| `pressKey: back`, picker wheels | `pressKey: back` verified (iOS 26 simulator, both runners); picker wheels host tests | Picker wheels; a real iPhone |
-| In-app sync probe | Host tests | A real app |
-| WebDriverAgent screen stream bound to loopback | Verified: listens on 127.0.0.1 only (iOS 26 simulator) | — |
+| Picker wheels (`inputText` on a wheel) | Verified (iOS 26 simulator, `tests/apps/ios-testbed`) | A real iPhone |
+| `pressKey: back` | Verified on a simulator (`tests/apps/ios-testbed` list test) | A real iPhone |
+| Permission prompts in other languages | Verified (de-DE iOS 26 simulator: location); labels for every language from the runtime's own strings (`scripts/ios-dialog-labels.py`) | A real iPhone |
+| In-app sync probe | Verified (iOS 26 simulator, linked into `tests/apps/ios-testbed`; fixed a stall on iOS 26 glass controls) | A real iPhone |
+| WebDriverAgent screen stream bound to loopback | Builds; not observed at run time | Run-time check |
 
 ### Web
 
@@ -69,7 +73,8 @@ Each feature has one of four states:
 |---|---|---|
 | Chrome driver: roles, frames, mocks, device profiles, parallel contexts | Verified (macOS and Linux) | — |
 | Popups and new tabs, iframe banners, per-key typing | Verified (macOS) | Linux |
-| Firefox and Safari | Not built; planned for 0.3.0 | — |
+| Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
+| Safari | Out of scope before 1.0 | — |
 
 ### Agents and AI
 
@@ -98,8 +103,9 @@ Each feature has one of four states:
 
 | Feature | State | Not yet verified |
 |---|---|---|
-| React Native | Host tests (sync probes with React Native's real names) | A React Native app on a device with the probe |
+| React Native | Verified without the probe (`tests/apps/rn-testbed`, Expo, iOS 26 simulator: typing, a 50-row list, a modal); the probe's React Native hooks are host tests | A device; the probe in a React Native app |
 | Flutter bridge | Host tests | A real Flutter app |
+| A Flutter app through the native driver (Semantics tree, no bridge) | Verified (iOS 26 simulator, `tests/apps/flutter-testbed`: typing, a 50-row list, a dialog) | Android; a real device |
 
 ### CI and distribution
 
@@ -107,8 +113,7 @@ Each feature has one of four states:
 |---|---|---|
 | Opt-in CI workflows (device smoke, Flutter bridge, probes) | Syntax checked | Never run on GitHub |
 | GitHub Action (`action.yml`) | Host tests | Never run on GitHub |
-| Release binaries, install script, Homebrew | Released (0.2.0, 0.2.1) | |
-| npm and crates.io packages | Published (crates.io 0.2.0 and 0.2.1, npm 0.2.1) | The npm install on each platform |
+| Release packages (install script, Homebrew, npm, crates.io) | Not published | The first release |
 
 ## Real hardware
 
@@ -123,7 +128,7 @@ Measured on one Apple Silicon Mac with an Android 14 emulator and iOS 26 simulat
 |---|---|
 | Android UI tree read (tree server) | 2.7 ms median, 5.8 ms p90; `uiautomator dump` takes about 2 s |
 | Android Settings smoke suite (6 steps) | 2–4 s per test |
-| iOS Settings smoke suite (5 steps) | 8–9 s with WebDriverAgent kept running; about 19 s otherwise |
+| iOS Settings smoke suite (5 steps) | About 7–8 s with the runner kept running (`ATALANTA_KEEP_WDA=1`), either runner; 11 s (AtalantaRunner) and 15 s (WebDriverAgent) when it has to start. Release build, iOS 26 simulator, 2026-11-26 |
 | Cold runner build (Xcode 26) | AtalantaRunner 25 s; WebDriverAgent 47 s |
 | `atalanta --version`, `validate` | under 20 ms |
 | Peak memory, Android smoke run | about 15 MB |

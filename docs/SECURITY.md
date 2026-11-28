@@ -144,7 +144,7 @@ binds `127.0.0.1`.
   `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`, and
   `Cache-Control: no-store` on the API. `/review` sends a strict CSP.
 - **Files.** Paths from requests are confined to their directory. Flows are
-  saved under `--tests-dir` (formerly `--flows-dir`) as new `.yaml` files only,
+  saved under `--tests-dir` as new `.yaml` files only,
   with relative paths and no `..` (`routes/recording.rs`). Suites and plan
   files resolve inside the project directory and symlinks that leave it are
   refused (`console/project.rs::confine`). Task files are confined to the
@@ -547,7 +547,14 @@ What holds this up, each with a test:
 - **Secrets never reach the model.** `explore --after` replays the login before the first planning turn, and the secret appears in none of the prompts, events or reports (`after_a_stored_login_the_model_starts_logged_in_and_never_sees_the_secret`).
 - **No irreversible tool in the default or read-only profiles** (`only_the_full_profile_lists_a_tool_that_changes_the_machine`).
 - **Model-chosen paths stay in the project** (`tools::paths`, the `run_task` escape tests, `run_task_suite_must_be_inside_the_project`). A `suite` file in the tasks folder (written by a task the agent started, including the lines `task_inject` appends) gets the same checks as an inline `yaml` (`a_suite_in_the_tasks_folder_gets_the_inline_checks`).
-- **A suite the agent writes reads no host secret** (`crates/atalanta-mcp/src/authored.rs`). Outside `--profile full`, `run_task {yaml}` is refused when a `${…}` names anything but a name its own `http` steps capture or, in typed text only, an allowed secret (`atalanta_core::env::placeholders` lists them, visiting the same strings interpolation fills); when `config.ai` sets the provider, `apiKeyEnv`, `baseUrl`, `region`, `project` or `apiVersion`; or when a mock serves a host file. Its `atalanta run` child starts from an empty environment plus an allow-list (`authored::child_env`), so a variable the check missed is not there to read (`an_agent_written_suite_can_not_send_a_host_secret_in_the_core_profile`, `a_child_with_its_own_environment_inherits_nothing_else`). Residual: an allowed secret typed into a page the agent opened can be sent on by that page, as with `act {secret}`; AI-provider credentials stay in the child's environment, reachable only by the provider the user configured.
+- **A suite the agent writes reads no host secret** (`crates/atalanta-mcp/src/authored.rs`). Outside `--profile full`, `run_task {yaml}` is refused when:
+  - a `${…}` names anything but a value its own `http` steps capture or, in typed text only, an allowed secret;
+  - `config.ai` sets the provider, `apiKeyEnv`, `baseUrl`, `region`, `project` or `apiVersion`;
+  - a mock serves a host file.
+
+  Its `atalanta run` child also starts from an empty environment plus an allow-list (`authored::child_env`), so a variable the check missed isn't there to read. Tests: `an_agent_written_suite_can_not_send_a_host_secret_in_the_core_profile`, `a_child_with_its_own_environment_inherits_nothing_else`.
+
+  Residual: an allowed secret typed into a page the agent opened can be sent on by that page, as with `act {secret}`. AI-provider credentials stay in the child's environment, reachable only by the provider the user configured.
 
 **Not yet done:** an adaptive red-team test, in which an attacker model writes screens against these rules. Until it is run, the rules above are enforced and unit-tested, but have not been tested against an adaptive attacker.
 
