@@ -1,0 +1,88 @@
+name: Dogfood
+
+# Atalanta eating its own dog food: run `atalanta` against real HTTPS endpoints
+# with the `http` step. `tls-api-linux` runs the local TLS smoke script
+# (scripts/tls-api-smoke.sh) against a Python HTTPS server with a real CA +
+# leaf cert for 127.0.0.1; `action-web` runs the Atalanta action itself
+# against public HTTPS, exercising the action runner path end to end.
+#
+# The action-web job is the dogfood for the `atalantahq/atalanta` action: it
+# installs Atalanta from a release (install.sh, checked against SHA256SUMS) and runs
+# tests/api/public-https.yaml in headless Chrome on ubuntu-latest.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dogfood-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: "1.98.1"
+  RUSTFLAGS: "-Dwarnings"
+
+jobs:
+  tls-api-linux:
+    name: Local TLS smoke (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: dogfood
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build atalanta
+        run: cargo build --bin atalanta
+      # mitmproxy for the proxy runs: pip's copy, pinned, in its own venv.
+      - name: Install mitmproxy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mitm"
+          "$RUNNER_TEMP/mitm/bin/pip" install --quiet mitmproxy==12.3.1
+      - name: TLS and proxy smoke script
+        shell: bash
+        run: MITMDUMP="$RUNNER_TEMP/mitm/bin/mitmdump" bash scripts/tls-api-smoke.sh
+
+  action-web:
+    name: Atalanta action against public HTTPS (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # The action installs the released Atalanta (checked against the
+      # release's SHA256SUMS). Bump version with each release.
+      - uses: ./ # zizmor: ignore[self-repository] -- dogfooding this checkout's action is the point
+        with:
+          version: 0.2.1
+          platform: web
+          suite: tests/api/public-https.yaml
+          results-dir: atalanta-results-web
+      - name: Show results
+        if: always()
+        shell: bash
+        run: |
+          ls -la atalanta-results-web 2>/dev/null || true
+          cat atalanta-results-web/failures.md 2>/dev/null || true
