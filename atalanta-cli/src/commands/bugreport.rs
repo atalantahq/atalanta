@@ -136,9 +136,18 @@ async fn build_zip(
     let options: FileOptions<'_, '_, ()> =
         FileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut packed = Packed::default();
+    let home = atalanta_common::host::home_dir()
+        .to_string_lossy()
+        .into_owned();
     let mut add = |zip: &mut zip::ZipWriter<fs::File>, name: String, data: &[u8]| {
+        let data = match std::str::from_utf8(data) {
+            Ok(text) if home.len() > 1 && text.contains(home.as_str()) => {
+                std::borrow::Cow::Owned(text.replace(home.as_str(), "~").into_bytes())
+            }
+            _ => std::borrow::Cow::Borrowed(data),
+        };
         zip.start_file(name.as_str(), options)?;
-        zip.write_all(data)?;
+        zip.write_all(&data)?;
         packed.entries.push((name, data.len() as u64));
         anyhow::Ok(())
     };

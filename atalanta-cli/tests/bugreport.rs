@@ -131,6 +131,34 @@ fn env_files_are_left_out_and_suite_names_kept_apart() {
 }
 
 #[test]
+fn the_home_folder_becomes_a_tilde() {
+    let dir = make_tmp();
+    let results = dir.join("atalanta-results");
+    fs::create_dir_all(&results).unwrap();
+    let home = "/Users/someone-private";
+    fs::write(
+        results.join("failures.md"),
+        format!("{home}/app/login.yaml failed"),
+    )
+    .unwrap();
+
+    let zip = dir.join("out.zip");
+    let o = std::process::Command::new(bin())
+        .current_dir(&dir)
+        .env("HOME", home)
+        .args(["bugreport", "--no-doctor", "--out"])
+        .arg(&zip)
+        .arg(&results)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        read_zip_entry(&zip, "results/failures.md"),
+        "~/app/login.yaml failed"
+    );
+}
+
+#[test]
 fn d2_video_included_with_flag() {
     let dir = make_tmp();
     let results = dir.join("atalanta-results");

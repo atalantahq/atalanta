@@ -155,7 +155,7 @@ Zip layout:
 | `--issue` | Also print a new-issue URL (never opens it) |
 | `--no-doctor` | Skip `atalanta doctor` and `doctor.json` |
 
-It prints how many results and suite files went in, each skipped file with the reason, and the zip's path and size.
+In every text file it packs, your home folder is written as `~`, so paths don't show your user name. It prints how many results and suite files went in, each skipped file with the reason, and the zip's path and size.
 
 Exit codes: 0 written; 2 usage error; 5 zip write failure (writes to a temp name and renames, so no partial zip is left behind).
 
