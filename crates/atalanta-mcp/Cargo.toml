@@ -23,6 +23,7 @@ name = "atalanta_mcp"
 atalanta-common = { workspace = true }
 atalanta-core = { workspace = true }
 atalanta-inspector = { workspace = true }
+atalanta-record = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

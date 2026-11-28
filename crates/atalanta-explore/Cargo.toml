@@ -22,6 +22,7 @@ description = "atalanta explore: an AI agent works through a goal on a device on
 atalanta-common = { workspace = true }
 atalanta-core = { workspace = true }
 atalanta-nl = { workspace = true }
+atalanta-record = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }

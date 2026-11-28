@@ -259,6 +259,7 @@ dependencies = [
  "atalanta-core",
  "atalanta-explore",
  "atalanta-nl",
+ "atalanta-record",
  "png 0.18.1",
  "serde",
  "serde_json",
@@ -314,6 +315,7 @@ dependencies = [
  "atalanta-android",
  "atalanta-common",
  "atalanta-core",
+ "atalanta-record",
  "axum",
  "futures",
  "libc",
@@ -355,6 +357,7 @@ dependencies = [
  "atalanta-doctor",
  "atalanta-headless",
  "atalanta-inspector",
+ "atalanta-record",
  "atalanta-runner",
  "base64 0.23.1",
  "libc",
@@ -396,6 +399,16 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "atalanta-record"
+version = "0.2.1"
+dependencies = [
+ "anyhow",
+ "atalanta-common",
+ "atalanta-core",
+ "serde_yaml",
 ]
 
 [[package]]

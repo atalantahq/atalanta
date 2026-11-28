@@ -64,13 +64,9 @@ fn s(v: &str) -> Value {
     Value::String(atalanta_core::env::escape(v))
 }
 
-/// A value slot's placeholder (`${NAME}`), which the replay must fill in.
-/// Only [`ValueSlot::yaml_text`] of a data or secret slot goes here.
-fn placeholder(slot: &ValueSlot) -> Value {
-    match slot.kind {
-        crate::session::ValueKind::Literal => s(&slot.value),
-        _ => Value::String(slot.yaml_text()),
-    }
+/// A selector as its YAML map.
+pub fn selector_value(sel: &Selector) -> Value {
+    Value::Mapping(atalanta_record::selector::selector_yaml(sel))
 }
 
 fn map(pairs: Vec<(&str, Value)>) -> Value {
@@ -81,62 +77,6 @@ fn map(pairs: Vec<(&str, Value)>) -> Value {
     Value::Mapping(m)
 }
 
-fn dir(d: Direction) -> Value {
-    s(match d {
-        Direction::Up => "up",
-        Direction::Down => "down",
-        Direction::Left => "left",
-        Direction::Right => "right",
-    })
-}
-
-/// A selector as its YAML map.
-pub fn selector_value(sel: &Selector) -> Value {
-    let mut m = Mapping::new();
-    fill(sel, &mut m);
-    Value::Mapping(m)
-}
-
-fn fill(sel: &Selector, m: &mut Mapping) {
-    let mut put = |k: &str, v: Value| {
-        m.insert(s(k), v);
-    };
-    match sel {
-        Selector::Id(v) => put("id", s(v)),
-        Selector::Text(v) => put("text", s(v)),
-        Selector::TextContains(v) => put("textContains", s(v)),
-        Selector::TextMatches(v) => put("textMatches", s(v)),
-        Selector::IdMatches(v) => put("idMatches", s(v)),
-        Selector::AccessibilityId(v) => put("accessibilityId", s(v)),
-        Selector::ClassName(v) => put("className", s(v)),
-        Selector::Css(v) => put("css", s(v)),
-        Selector::XPath(v) => put("xpath", s(v)),
-        Selector::Role(v) => put("role", s(v)),
-        Selector::Name(v) => put("name", s(v)),
-        Selector::Checked(b) => put("checked", Value::Bool(*b)),
-        Selector::Focused(b) => put("focused", Value::Bool(*b)),
-        Selector::Selected(b) => put("selected", Value::Bool(*b)),
-        Selector::Enabled(b) => put("enabled", Value::Bool(*b)),
-        Selector::Index { selector, index } => {
-            fill(selector, m);
-            m.insert(s("index"), Value::Number((*index as u64).into()));
-        }
-        Selector::Compound(parts) => {
-            for p in parts {
-                fill(p, m);
-            }
-        }
-        Selector::Relative {
-            target,
-            relation,
-            anchor,
-        } => {
-            fill(target, m);
-            m.insert(s(&relation.to_string()), selector_value(anchor));
-        }
-    }
-}
-
 fn key_name(k: &Key) -> &'static str {
     k.name()
 }
@@ -144,103 +84,11 @@ fn key_name(k: &Key) -> &'static str {
 /// An action as a YAML step. `typed` replaces an inputText's real value
 /// with the slot's YAML text (`${NAME}` for data and secrets).
 pub fn action_value(action: &Action, typed: Option<&ValueSlot>) -> Result<Value> {
-    let step = |name: &str, arg: Value| map(vec![(name, arg)]);
-    Ok(match action {
-        Action::LaunchApp { clear_state, .. } => step(
-            "launchApp",
-            if *clear_state {
-                map(vec![("clearState", Value::Bool(true))])
-            } else {
-                Value::Mapping(Mapping::new())
-            },
-        ),
-        Action::Tap { selector } => step("tap", selector_value(selector)),
-        Action::DoubleTap { selector } => step("doubleTap", selector_value(selector)),
-        Action::LongPress {
-            selector,
-            duration_ms,
-        } => {
-            let mut pairs = vec![("selector", selector_value(selector))];
-            if let Some(ms) = duration_ms {
-                pairs.push(("durationMs", Value::Number((*ms).into())));
-            }
-            step("longPress", map(pairs))
-        }
-        Action::InputText { selector, .. } => {
-            let text = match typed {
-                Some(slot) => placeholder(slot),
-                // A recorded input always has its slot; never fall back to
-                // a raw value that could be a secret.
-                None => {
-                    return Err(internal(format!(
-                        "inputText into {selector} has no value slot"
-                    )))
-                }
-            };
-            step(
-                "inputText",
-                map(vec![("selector", selector_value(selector)), ("text", text)]),
-            )
-        }
-        Action::ClearText { selector } => step("clearText", selector_value(selector)),
-        Action::AssertVisible { selector } => step("assertVisible", selector_value(selector)),
-        Action::AssertNotVisible { selector } => step("assertNotVisible", selector_value(selector)),
-        // Everything the explored swipe had: a scroll inside a picker or a
-        // lane stroke replayed as a whole-screen swipe tested a different
-        // action (review 08 F4).
-        Action::Swipe {
-            direction,
-            from,
-            to,
-            within,
-        } if direction.is_some() || (from.is_some() && to.is_some()) => {
-            let point = |(x, y): (i32, i32)| {
-                map(vec![
-                    ("x", Value::Number(x.into())),
-                    ("y", Value::Number(y.into())),
-                ])
-            };
-            let mut pairs = Vec::new();
-            if let Some(d) = direction {
-                pairs.push(("direction", dir(*d)));
-            }
-            if let (Some(a), Some(b)) = (from, to) {
-                pairs.push(("from", point(*a)));
-                pairs.push(("to", point(*b)));
-            }
-            if let Some(w) = within {
-                pairs.push(("within", selector_value(w)));
-            }
-            step("swipe", map(pairs))
-        }
-        Action::ScrollUntilVisible {
-            selector,
-            direction,
-            max_scrolls,
-            within,
-        } => {
-            let mut pairs = vec![
-                ("selector", selector_value(selector)),
-                ("direction", dir(*direction)),
-                ("maxScrolls", Value::Number((*max_scrolls).into())),
-            ];
-            if let Some(w) = within {
-                pairs.push(("within", selector_value(w)));
-            }
-            step("scrollUntilVisible", map(pairs))
-        }
-        Action::PressKey { key } => step("pressKey", map(vec![("key", s(key_name(key)))])),
-        Action::Wait { ms } => step("wait", map(vec![("ms", Value::Number((*ms).into()))])),
-        Action::GoBack => step("goBack", Value::Mapping(Mapping::new())),
-        Action::Drag { from, to, .. } => step(
-            "drag",
-            map(vec![
-                ("from", selector_value(from)),
-                ("to", selector_value(to)),
-            ]),
-        ),
-        other => return Err(internal(format!("explore can't write {other:?} as a step"))),
-    })
+    let text = typed.map(|slot| match slot.kind {
+        crate::session::ValueKind::Literal => s(&slot.value),
+        _ => Value::String(slot.yaml_text()),
+    });
+    atalanta_record::step::action_step(action, text)
 }
 
 fn internal(msg: String) -> AtalantaError {

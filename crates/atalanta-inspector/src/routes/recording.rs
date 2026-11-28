@@ -55,7 +55,7 @@ pub async fn save_flow(
         )));
     }
 
-    let yaml = yaml_gen::flow_yaml(&req.name, &req.app_id, &req.steps);
+    let yaml = yaml_gen::flow_yaml(&req.name, &req.app_id, &req.steps).map_err(bad)?;
     check_flow_shape(&yaml, req.steps.len()).map_err(bad)?;
 
     let sanitized_name = req
@@ -228,13 +228,12 @@ mod tests {
     #[test]
     fn flow_shape_rejects_steps_that_are_not_one_item() {
         let one = vec!["- tap: { text: \"a\" }".to_string()];
-        let y = yaml_gen::flow_yaml("n", "a", &one);
+        let y = yaml_gen::flow_yaml("n", "a", &one).unwrap();
         assert!(check_flow_shape(&y, 1).is_ok(), "{y}");
         // Two list items smuggled into one step line can't happen without a
         // newline, but a broken flow mapping must still be refused.
         let broken = vec!["- tap: { text: \"a\" ".to_string()];
-        let y = yaml_gen::flow_yaml("n", "a", &broken);
-        assert!(check_flow_shape(&y, 1).is_err(), "{y}");
+        assert!(yaml_gen::flow_yaml("n", "a", &broken).is_err());
     }
 
     #[test]

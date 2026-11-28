@@ -1,139 +1,87 @@
 // SPDX-FileCopyrightText: the Atalanta authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use atalanta_common::types::Selector;
+//! The console's step snippets and saved flows, written by `atalanta-record`.
+//! A snippet is one flow-style list item (`- tap: { text: "Pay", index: 1 }`)
+//! that the UI shows and later sends back to `/api/flow/save`.
 
-// Steps use flow-style selector maps (`{ text: "Pay", index: 1 }`), the
-// form the suite parser reads. The old block form (`index:` / `compound:`
-// keys, Rust `{:?}` escaping) produced YAML that didn't parse.
+use atalanta_common::types::{Action, Direction, Selector};
+use atalanta_record::step::{action_step, one};
+use atalanta_record::suite::{flow_line, suite};
+use serde_yaml::Value;
 
-/// Generate a YAML test step snippet for a given action and selector.
-pub fn tap_yaml(selector: &Selector) -> String {
-    format!("- tap: {}", selector_to_yaml(selector))
+fn snippet(action: Action, text: Option<Value>) -> String {
+    flow_line(&action_step(&action, text).expect("the console's steps all have a YAML form"))
 }
 
-pub fn type_text_yaml(selector: &Selector, text: &str) -> String {
-    format!(
-        "- inputText: {{ selector: {}, text: {} }}",
-        selector_to_yaml(selector),
-        literal(text)
+pub fn tap_yaml(selector: &Selector) -> String {
+    snippet(
+        Action::Tap {
+            selector: selector.clone(),
+        },
+        None,
     )
 }
 
-/// A recorded string as a quoted YAML scalar that loads back as itself: a
-/// suite fills `${NAME}` in every string when it loads, so `${` is written
-/// `$${` (an app label or typed text never reads a variable).
-fn literal(value: &str) -> String {
-    yaml_double_quoted(&atalanta_core::env::escape(value))
+/// The typed text is escaped like any recorded string: a suite fills
+/// `${NAME}` when it loads, and typed text never reads a variable.
+pub fn type_text_yaml(selector: &Selector, text: &str) -> String {
+    snippet(
+        Action::InputText {
+            selector: selector.clone(),
+            text: String::new(),
+        },
+        Some(atalanta_core::env::escape(text).into()),
+    )
 }
 
 pub fn swipe_yaml(direction: &str) -> String {
-    format!("- swipe: {{ direction: {direction} }}")
-}
-
-pub fn assert_visible_yaml(selector: &Selector) -> String {
-    format!("- assertVisible: {}", selector_to_yaml(selector))
-}
-
-/// A complete, runnable suite with one test made of the recorded steps.
-pub fn flow_yaml(name: &str, app_id: &str, step_yamls: &[String]) -> String {
-    let steps_block: String = step_yamls
-        .iter()
-        .map(|y| {
-            // The UI sends list items (`- tap: …`); a bare step becomes one.
-            let y = if y.trim_start().starts_with("- ") {
-                y.clone()
-            } else {
-                y.trim_start()
-                    .lines()
-                    .enumerate()
-                    .map(|(i, l)| {
-                        if i == 0 {
-                            format!("- {l}")
-                        } else {
-                            format!("  {l}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-            y.lines()
-                .map(|line| format!("      {line}"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    format!(
-        "appId: {}\n\ntests:\n  - name: {}\n    steps:\n{steps_block}\n",
-        yaml_double_quoted(app_id),
-        yaml_double_quoted(name)
+    let direction = match direction {
+        "up" => Direction::Up,
+        "down" => Direction::Down,
+        "left" => Direction::Left,
+        "right" => Direction::Right,
+        other => return flow_line(&one("swipe", one("direction", other.into()))),
+    };
+    snippet(
+        Action::Swipe {
+            direction: Some(direction),
+            from: None,
+            to: None,
+            within: None,
+        },
+        None,
     )
 }
 
-fn yaml_double_quoted(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for c in value.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            // Other control characters (and NEL, U+2028/9) are not
-            // printable YAML: written raw they fail to load or fold into
-            // a space, so the saved selector would no longer match.
-            c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => {
-                out.push_str(&format!("\\u{:04X}", c as u32));
+pub fn assert_visible_yaml(selector: &Selector) -> String {
+    snippet(
+        Action::AssertVisible {
+            selector: selector.clone(),
+        },
+        None,
+    )
+}
+
+/// A complete, runnable suite with one test made of the recorded steps. Each
+/// step is a list item (`- tap: …`) or a bare step (`tap: …`); one that isn't
+/// a single valid step is refused.
+pub fn flow_yaml(name: &str, app_id: &str, step_yamls: &[String]) -> Result<String, String> {
+    let steps = step_yamls
+        .iter()
+        .enumerate()
+        .map(|(i, y)| {
+            let bad = |why: String| format!("Step {}: {why}", i + 1);
+            match serde_yaml::from_str::<Value>(y)
+                .map_err(|e| bad(format!("not valid YAML: {e}")))?
+            {
+                Value::Sequence(mut items) if items.len() == 1 => Ok(items.remove(0)),
+                step @ Value::Mapping(_) => Ok(step),
+                _ => Err(bad("must be exactly one step".into())),
             }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-fn selector_to_yaml(selector: &Selector) -> String {
-    format!("{{ {} }}", selector_fields(selector).join(", "))
-}
-
-/// The `key: value` pairs of a selector map.
-fn selector_fields(selector: &Selector) -> Vec<String> {
-    let q = literal;
-    match selector {
-        Selector::Id(id) => vec![format!("id: {}", q(id))],
-        Selector::Text(text) => vec![format!("text: {}", q(text))],
-        Selector::TextContains(sub) => vec![format!("textContains: {}", q(sub))],
-        Selector::TextMatches(re) => vec![format!("textMatches: {}", q(re))],
-        Selector::IdMatches(re) => vec![format!("idMatches: {}", q(re))],
-        Selector::AccessibilityId(aid) => vec![format!("accessibilityId: {}", q(aid))],
-        Selector::ClassName(cls) => vec![format!("className: {}", q(cls))],
-        Selector::Index { selector, index } => {
-            let mut f = selector_fields(selector);
-            f.push(format!("index: {index}"));
-            f
-        }
-        Selector::Compound(parts) => parts.iter().flat_map(selector_fields).collect(),
-        Selector::Css(css) => vec![format!("css: {}", q(css))],
-        Selector::XPath(xp) => vec![format!("xpath: {}", q(xp))],
-        Selector::Role(r) => vec![format!("role: {}", q(r))],
-        Selector::Name(n) => vec![format!("name: {}", q(n))],
-        Selector::Checked(b) => vec![format!("checked: {b}")],
-        Selector::Focused(b) => vec![format!("focused: {b}")],
-        Selector::Selected(b) => vec![format!("selected: {b}")],
-        Selector::Enabled(b) => vec![format!("enabled: {b}")],
-        Selector::Relative {
-            target,
-            relation,
-            anchor,
-        } => {
-            let mut f = selector_fields(target);
-            f.push(format!("{relation}: {}", selector_to_yaml(anchor)));
-            f
-        }
-    }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(suite(app_id, name, &[], steps))
 }
 
 #[cfg(test)]
@@ -151,11 +99,7 @@ mod tests {
             Selector::Checked(false),
             Selector::Enabled(true),
         ]);
-        let yaml = flow_yaml(
-            "recorded",
-            "com.app",
-            &[format!("tap: {}", selector_to_yaml(&sel))],
-        );
+        let yaml = flow_yaml("recorded", "com.app", &[tap_yaml(&sel)]).unwrap();
         let suite = atalanta_core::parser::parse_suite_from_str(&yaml).unwrap();
         match &suite.tests[0].steps[0].action {
             atalanta_common::Action::Tap { selector } => assert_eq!(selector, &sel, "{yaml}"),
@@ -173,7 +117,8 @@ mod tests {
                 "tap: { text: \"Battery\" }".into(),
                 "inputText:\n  selector: { id: \"q\" }\n  text: \"hi\"".into(),
             ],
-        );
+        )
+        .unwrap();
         let suite = atalanta_core::parser::parse_suite_from_str(&yaml).unwrap();
         assert_eq!(suite.tests[0].steps.len(), 3, "{yaml}");
     }
@@ -201,7 +146,8 @@ mod tests {
                 assert_visible_yaml(&edit),
                 swipe_yaml("up"),
             ],
-        );
+        )
+        .unwrap();
         let suite = atalanta_core::parser::parse_suite_from_str(&yaml)
             .unwrap_or_else(|e| panic!("{e}\n{yaml}"));
         assert_eq!(suite.tests[0].name, "checkout: café");
@@ -232,7 +178,7 @@ mod tests {
             "\u{1b}[0m",
         ] {
             let sel = Selector::Text(text.into());
-            let yaml = flow_yaml("n", "com.app", &[tap_yaml(&sel)]);
+            let yaml = flow_yaml("n", "com.app", &[tap_yaml(&sel)]).unwrap();
             let suite = atalanta_core::parser::parse_suite_from_str(&yaml)
                 .unwrap_or_else(|e| panic!("{text:?}: {e}\n{yaml}"));
             match &suite.tests[0].steps[0].action {
@@ -241,6 +187,34 @@ mod tests {
                 }
                 other => panic!("{other:?}"),
             }
+        }
+    }
+
+    #[test]
+    fn snippets_for_plain_selectors_keep_their_shape() {
+        let pay = Selector::Text("Pay".into());
+        let login = Selector::Id("login".into());
+        let twin = Selector::Index {
+            selector: Box::new(Selector::Text("Buy".into())),
+            index: 1,
+        };
+        assert_eq!(tap_yaml(&pay), r#"- tap: { text: "Pay" }"#);
+        assert_eq!(tap_yaml(&twin), r#"- tap: { text: "Buy", index: 1 }"#);
+        assert_eq!(
+            assert_visible_yaml(&login),
+            r#"- assertVisible: { id: "login" }"#
+        );
+        assert_eq!(
+            type_text_yaml(&login, "hi"),
+            r#"- inputText: { selector: { id: "login" }, text: "hi" }"#
+        );
+        assert_eq!(swipe_yaml("up"), r#"- swipe: { direction: "up" }"#);
+    }
+
+    #[test]
+    fn a_step_that_is_not_one_valid_step_is_refused() {
+        for bad in ["- tap: { text: \"a\" ", "- tap: {}\n- tap: {}", "just text"] {
+            assert!(flow_yaml("n", "a", &[bad.to_string()]).is_err(), "{bad}");
         }
     }
 }

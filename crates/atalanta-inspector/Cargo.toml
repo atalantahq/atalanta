@@ -23,6 +23,7 @@ include = ["/src/**", "/tests/**", "/build.rs", "/frontend/dist/**", "/Cargo.tom
 [dependencies]
 atalanta-common = { workspace = true }
 atalanta-core = { workspace = true }
+atalanta-record = { workspace = true }
 # The live H.264 stream's types (`atalanta_android::video`).
 atalanta-android = { workspace = true }
 async-trait = { workspace = true }

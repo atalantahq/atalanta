@@ -39,6 +39,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- Explore, the MCP recorder and the console write recorded steps through one writer, the new `atalanta-record` crate. The console's saved flows are now written as block YAML, and a step that is not one valid step is refused with a 400.
 - **A counted Maestro `repeat` stays a loop.** The converter writes a `repeat:` step; before, it unrolled it into up to 100 copies of the steps. A `while:` loop converts too when its condition is `visible` or `notVisible` (it used to be skipped); a JavaScript condition (`true:`) is still skipped.
 - **A Maestro `runFlow` with `when:` keeps its condition** as the step's `when:`; before, it became an optional block that ran whatever the screen showed. Inline `commands:` become a flow of their own. A condition written in JavaScript still becomes an optional block.
 - `scrollUntilVisible` turns back once when a scroll moves nothing, before it gives up, so a fling that carried the row past it no longer fails the step.

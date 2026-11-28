@@ -231,94 +231,9 @@ impl Recorder {
     }
 }
 
-/// `{ key: value }`.
-pub fn one(key: &str, value: Yaml) -> Yaml {
-    let mut m = Mapping::new();
-    m.insert(Yaml::String(key.to_string()), value);
-    Yaml::Mapping(m)
-}
-
-/// A suite with one test.
-pub fn suite(app_id: &str, name: &str, tags: &[&str], steps: Vec<Yaml>) -> String {
-    let mut test = Mapping::new();
-    test.insert("name".into(), name.into());
-    test.insert(
-        "tags".into(),
-        Yaml::Sequence(tags.iter().map(|t| Yaml::from(*t)).collect()),
-    );
-    test.insert("steps".into(), Yaml::Sequence(steps));
-    let mut root = Mapping::new();
-    root.insert("appId".into(), app_id.into());
-    root.insert("tests".into(), Yaml::Sequence(vec![Yaml::Mapping(test)]));
-    serde_yaml::to_string(&Yaml::Mapping(root)).unwrap_or_default()
-}
-
-/// A selector as a suite writes it (`{id: ok}`, `{text: Buy, index: 1}`).
-/// Its strings are escaped for interpolation: a suite fills `${NAME}` in
-/// every string when it loads, so an app label `Pay ${amount}` is written
-/// `Pay $${amount}`, still matches that label, and reads no variable.
-pub fn selector_yaml(s: &Selector) -> Mapping {
-    let mut m = Mapping::new();
-    fill(&mut m, s, true);
-    m
-}
-
-/// How a string value is written: escaped in a suite, as is in a tool's
-/// arguments (which nothing interpolates).
-fn value(v: &str, escape: bool) -> Yaml {
-    if escape {
-        atalanta_core::env::escape(v).into()
-    } else {
-        v.into()
-    }
-}
-
-fn fill(m: &mut Mapping, s: &Selector, esc: bool) {
-    let mut put = |k: &str, v: Yaml| {
-        m.insert(Yaml::String(k.to_string()), v);
-    };
-    match s {
-        Selector::Id(v) => put("id", value(v, esc)),
-        Selector::Text(v) => put("text", value(v, esc)),
-        Selector::TextContains(v) => put("textContains", value(v, esc)),
-        Selector::TextMatches(v) => put("textMatches", value(v, esc)),
-        Selector::IdMatches(v) => put("idMatches", value(v, esc)),
-        Selector::AccessibilityId(v) => put("accessibilityId", value(v, esc)),
-        Selector::ClassName(v) => put("className", value(v, esc)),
-        Selector::Css(v) => put("css", value(v, esc)),
-        Selector::XPath(v) => put("xpath", value(v, esc)),
-        Selector::Role(v) => put("role", value(v, esc)),
-        Selector::Name(v) => put("name", value(v, esc)),
-        Selector::Checked(b) => put("checked", (*b).into()),
-        Selector::Focused(b) => put("focused", (*b).into()),
-        Selector::Selected(b) => put("selected", (*b).into()),
-        Selector::Enabled(b) => put("enabled", (*b).into()),
-        Selector::Index { selector, index } => {
-            fill(m, selector, esc);
-            m.insert("index".into(), Yaml::from(*index as u64));
-        }
-        Selector::Compound(parts) => {
-            for p in parts {
-                fill(m, p, esc);
-            }
-        }
-        Selector::Relative {
-            target,
-            relation,
-            anchor,
-        } => {
-            fill(m, target, esc);
-            m.insert(
-                Yaml::String(relation.to_string()),
-                Yaml::Mapping({
-                    let mut a = Mapping::new();
-                    fill(&mut a, anchor, esc);
-                    a
-                }),
-            );
-        }
-    }
-}
+pub use atalanta_record::selector::selector_yaml;
+pub use atalanta_record::step::one;
+pub use atalanta_record::suite::suite;
 
 /// The tool call's selector, parsed.
 fn selector_of(args: &Value, key: &str) -> Option<Selector> {
@@ -329,9 +244,8 @@ fn selector_of(args: &Value, key: &str) -> Option<Selector> {
 /// and what a tool call parses back to the same selector. Suites get
 /// [`selector_yaml`], which escapes `${`.
 pub fn selector_json(s: &Selector) -> Value {
-    let mut m = Mapping::new();
-    fill(&mut m, s, false);
-    serde_json::to_value(Yaml::Mapping(m)).unwrap_or(Value::Null)
+    serde_json::to_value(Yaml::Mapping(atalanta_record::selector::selector_plain(s)))
+        .unwrap_or(Value::Null)
 }
 
 /// A recorded tool call as a step, or `None` when it can't be one.

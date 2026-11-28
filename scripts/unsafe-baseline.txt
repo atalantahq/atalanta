@@ -17,5 +17,6 @@ atalanta-ios 2
 atalanta-mcp 7
 atalanta-migrate 0
 atalanta-nl 0
+atalanta-record 0
 atalanta-runner 6
 atalanta-web 0

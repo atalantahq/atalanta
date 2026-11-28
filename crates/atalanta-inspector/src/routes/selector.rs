@@ -9,9 +9,9 @@ use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
-use crate::selector_gen;
 use crate::state::AppState;
 use crate::yaml_gen;
+use atalanta_record::rank as selector_gen;
 
 /// Either `{nodeKey, version}` (an element of a snapshot the live view sent,
 /// resolved on the server) or the older `{element, tree?}` body.

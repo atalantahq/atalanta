@@ -395,7 +395,8 @@ async fn type_and_swipe_return_parseable_steps() {
     let v: serde_json::Value = serde_json::from_str(&r.body).unwrap();
     let swipe_step = v["yaml"].as_str().unwrap().to_string();
 
-    let yaml = atalanta_inspector::yaml_gen::flow_yaml("t", "com.x", &[type_step, swipe_step]);
+    let yaml =
+        atalanta_inspector::yaml_gen::flow_yaml("t", "com.x", &[type_step, swipe_step]).unwrap();
     let suite = atalanta_core::parser::parse_suite_from_str(&yaml)
         .unwrap_or_else(|e| panic!("{e}\n{yaml}"));
     match &suite.tests[0].steps[0].action {

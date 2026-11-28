@@ -11,6 +11,7 @@ members = [
     "crates/atalanta-runner",
     "crates/atalanta-mcp",
     "crates/atalanta-migrate",
+    "crates/atalanta-record",
     "crates/atalanta-headless",
     "crates/atalanta-inspector",
     "crates/atalanta-flutter-bridge",
@@ -89,6 +90,7 @@ atalanta-core = { path = "crates/atalanta-core", version = "=0.2.1" }
 atalanta-runner = { path = "crates/atalanta-runner", version = "=0.2.1" }
 atalanta-mcp = { package = "atalanta-mcp-server", path = "crates/atalanta-mcp", version = "=0.2.1" }
 atalanta-migrate = { path = "crates/atalanta-migrate", version = "=0.2.1" }
+atalanta-record = { path = "crates/atalanta-record", version = "=0.2.1" }
 atalanta-headless = { path = "crates/atalanta-headless", version = "=0.2.1" }
 atalanta-inspector = { path = "crates/atalanta-inspector", version = "=0.2.1" }
 atalanta-flutter-bridge = { path = "crates/atalanta-flutter-bridge", version = "=0.2.1" }

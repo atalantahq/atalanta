@@ -42,6 +42,7 @@ atalanta-cli               the `atalanta` binary: argument parsing, commands, ex
 ├── atalanta-inspector     axum web UI and API: the console (live mirror, input, run and explore
 │                          panels, tasks, diagnostics), selectors, recording, screenshot review
 ├── atalanta-mcp           MCP server (JSON-RPC over stdio), background tasks, `mcp install`
+├── atalanta-record        the recorded-step YAML writer and selector ranker
 ├── atalanta-migrate       Maestro → Atalanta converter
 ├── atalanta-api           `http` steps: requests, JSONPath checks, captures, the no-device driver
 └── atalanta-common        shared types (Selector, Action, Element, Step), PlatformDriver trait,

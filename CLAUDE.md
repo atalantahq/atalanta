@@ -1,6 +1,6 @@
 # Atalanta
 
-Cross-platform mobile UI testing framework in Rust. Maestro-style YAML DSL, single static binary, MCP server for AI agents. Workspace of 15 crates under `crates/` + `atalanta-cli/`.
+Cross-platform mobile UI testing framework in Rust. Maestro-style YAML DSL, single static binary, MCP server for AI agents. Workspace of 17 crates under `crates/` + `atalanta-cli/`.
 
 ## Build & test
 
@@ -20,6 +20,7 @@ Cross-platform mobile UI testing framework in Rust. Maestro-style YAML DSL, sing
 - `atalanta-inspector`: axum web UI + API (the console in `src/console/`: mirror, input under the lease, run and explore tasks as `atalanta` children, doctor diagnostics plugged in by the CLI), plus the server-rendered, token-protected `/review` page for failed `assertScreenshot` baselines (`atalanta baselines review|accept|reject`). The React frontend's `frontend/dist` is built by CI and the release job (`npm ci && npm run build`) and embedded by rust-embed; `build.rs` never runs npm, and a build without `dist/` serves the API with a "UI not built" page
 - `atalanta-mcp`: JSON-RPC stdio MCP server for AI agents; background tasks in `src/tasks/` (`run_task` runs `atalanta run` or, with a `goal`, `atalanta explore --json` as a child; `task_inject` appends to its `--inject-file`)
 - `atalanta-doctor`: environment diagnostics (`run_checks(&Options) -> Report`, `apply_safe_fixes`) behind `atalanta doctor`; tests fake adb/xcrun/xcodebuild via `Env::from_vars` (a PATH of scripts), never the process env
+- `atalanta-record`: the one writer of recorded steps and suites (`step::action_step`, `selector::selector_yaml`, `suite::suite`, the console's one-line `suite::flow_line`) and the console's selector ranker (`rank`); explore, the MCP recorder and the console all write YAML through it
 - `atalanta-migrate`: Maestro → Atalanta YAML converter
 - `atalanta-api`: the `http` step (API testing): `HttpSession` sends a request, runs every `expect` check (status, headers, RFC 9535 JSONPath via `serde_json_path`, body, `maxMs`) and its `capture:`; one cookie jar per test. The step types live in `atalanta-common/src/http.rs` (Action needs them). Captured `${NAME}`s are left alone at load time (`env::interpolate_suite` records them in `config.captured_vars`) and filled in by the executor as the test runs (`env::bind_step`). A run whose selected tests have only `http`/`wait`/`setConfig` steps gets `NoDeviceDriver` (stand-ins `http-0…`, never leased; `atalanta_core::http_only_tests`). Docs: `docs/DSL.md#http-and-api-tests`
 - `atalanta-nl`: natural-language steps. The planner returns `{op, element}` only; `grounding.rs` builds and checks the selector in code. Keep it that way: never let model output become a selector or a value directly

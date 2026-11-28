@@ -13,7 +13,6 @@ pub mod embedded;
 pub mod no_device;
 pub mod routes;
 pub mod security;
-pub mod selector_gen;
 pub mod server;
 pub mod snapshot;
 pub mod state;
