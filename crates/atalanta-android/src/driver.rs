@@ -362,11 +362,23 @@ impl AndroidDriver {
         } else {
             shell::cmd(&["am", "force-stop", app_id])
         };
+        // The stopped app's task can outlive the stop by a second (a
+        // crashed activity's window): Android's "destroy timeout of
+        // remove-task" then kills the next launch's fresh process, and the
+        // test sat 30 s at a dead splash. Wait (up to 2 s, on the device)
+        // until no task of the app is left.
+        let task = format!("A=[0-9]*:{}[ }}]", app_id.replace('.', "\\."));
+        let gone = format!(
+            "i=0; while [ $i -lt 20 ] && dumpsys activity activities | grep -q '{task}'; do sleep 0.1; i=$((i+1)); done"
+        );
         let out = self
             .adb
             .run_device(
                 device_id,
-                &["shell", &format!("{stop} && {{ {LAUNCH_MARK} || true; }}")],
+                &[
+                    "shell",
+                    &format!("{stop} && {{ {gone}; {LAUNCH_MARK} || true; }}"),
+                ],
             )
             .await?;
         // `pm clear` prints "Success" first; the clock is the last line.
@@ -1184,11 +1196,12 @@ impl PlatformDriver for AndroidDriver {
         {
             return true;
         }
-        use crate::demo_mode::{Verdict, VERIFY, VERIFY_ON};
+        use crate::demo_mode::{Verdict, VERIFY, VERIFY_DEMO, VERIFY_ON};
         let enter = crate::demo_mode::enter_commands();
         let mut enter: Vec<&str> = enter.iter().map(String::as_str).collect();
         enter.push(VERIFY);
         enter.push(VERIFY_ON);
+        enter.push(VERIFY_DEMO);
         let mut read = self
             .adb
             .batch_shell(device_id, &enter)
@@ -3674,7 +3687,10 @@ mod app_id_tests {
         assert_eq!(launch.wall.as_deref(), Some("2026-10-15 01:01:00.000"));
         assert_eq!(d.sync_probe_port(dev), Some(41234));
         assert!(
-            log.contains("DEVICE_SH:'am' 'force-stop' 'com.atalanta.lab' && { date"),
+            log.contains("DEVICE_SH:'am' 'force-stop' 'com.atalanta.lab' && { i=0; while")
+                && log.contains(
+                    "grep -q 'A=[0-9]*:com\\.atalanta\\.lab[ }]'; do sleep 0.1; i=$((i+1)); done; date"
+                ),
             "{log}"
         );
         assert_eq!(fixed_forwards(&fake), ["emulator-5554"], "{log}");
