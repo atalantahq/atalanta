@@ -13,6 +13,8 @@ smoke/feature suites instead of the OS Settings app. Built without Gradle using
 - **Dialog** — shows an app-owned `AlertDialog`.
 - **Spinner** — fruit picker (Apple/Banana/Cherry/Date) echoing the choice.
 - **Permissions** — requests `ACCESS_FINE_LOCATION`, reports granted/denied.
+- **Location** — shows the device's current GPS fix (`lat=… lon=…`), set by
+  `setLocation` via `adb emu geo fix`. Driven by `device-state.yaml`.
 - **Network** — fetches the `fetchURL` launch-intent extra, shows HTTP status +
   body.
 - **Crash** — throws a `RuntimeException` (used by `crash.yaml`, expected to

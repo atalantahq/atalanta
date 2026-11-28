@@ -47,6 +47,7 @@ javac --release 11 -cp "$ANDROID_JAR:$W/rjava" -d "$W/classes" \
     src/dev/atalanta/testbed/NetworkActivity.java \
     src/dev/atalanta/testbed/CrashActivity.java \
     src/dev/atalanta/testbed/WebViewActivity.java \
+    src/dev/atalanta/testbed/LocationActivity.java \
     src/dev/atalanta/testbed/TestbedApp.java
 
 "$D8" --release --min-api 24 --lib "$ANDROID_JAR" --output "$W" "$W"/classes/dev/atalanta/testbed/*.class

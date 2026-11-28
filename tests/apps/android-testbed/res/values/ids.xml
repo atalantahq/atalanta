@@ -14,6 +14,8 @@
     <!-- Permissions -->
     <item name="ask_location" type="id" />
     <item name="location_status" type="id" />
+    <!-- Location -->
+    <item name="location_text" type="id" />
     <!-- Network -->
     <item name="fetch_button" type="id" />
     <item name="fetch_result" type="id" />

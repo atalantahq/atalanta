@@ -1,0 +1,35 @@
+# Device state: the Location screen reports the fix set by `setLocation`.
+# Build: ./build.sh   Install: adb install -r build/atalanta-testbed.apk
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: set_location_is_seen_by_the_app
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Permissions" }
+      - tap: { id: ask_location }
+      - assertVisible: { text: "Location granted" }
+      - pressKey: { key: back }
+      - scrollUntilVisible:
+          selector: { text: "Location" }
+      - tap: { text: "Location" }
+      - setLocation:
+          latitude: 48.8584
+          longitude: 2.2945
+      - assertVisible:
+          id: location_text
+          textContains: "lat=48.8584"
+        timeoutMs: 15000
+      - setLocation:
+          latitude: -33.8568
+          longitude: 151.2153
+      - assertVisible:
+          id: location_text
+          textContains: "lat=-33.8568"
+        timeoutMs: 15000
