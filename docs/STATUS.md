@@ -33,7 +33,7 @@ Each feature has one of four states:
 | Parser, validator, schema, selectors, settle, healing, visual comparison | Host tests | Covered on devices indirectly by the smoke and test-app suites |
 | Healed selectors written as a patch (`healed.patch`) | Host tests, including `git apply` | A healed run on a device |
 | `launchApp` arguments reaching the app | Hardware (iPhone 12), Verified (Android emulator; iOS simulator with both runners, AtalantaRunner since 2026-11-28) | — |
-| Parallel runs, sharding, retries on another device | Verified | Large device pools |
+| Parallel runs, sharding, retries on another device | Verified; on two Android emulators (2026-11-28) one or both killed mid-run are retired and the work moves or fails at once (exit 3), SIGTERM, `--test-timeout`, `--timeout` and an adb server restart mid-run | Large device pools |
 | `http` steps and API-only suites | Verified (local servers and TLS, macOS and Linux) | — |
 | Proxies and custom certificates | Verified for `http` steps (mitmproxy 12.3.1 and a custom CA, macOS, `scripts/tls-api-smoke.sh`) | AI providers through a proxy; Linux |
 | Memory check (`config.performance`) | Verified (API 34 emulator: peak PSS and Java heap recorded per test) | A real device; Android only |
@@ -44,14 +44,14 @@ Each feature has one of four states:
 | Steps inside `repeat:` reported one row each with their source line (JSON, JUnit, trace, HTML report, `failures.md`); the platform check looks inside `repeat:`; a Maestro workspace's `config.yaml` is skipped in a folder run | Verified (headless Chrome) | Android and iOS |
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
-| `setLocation` | iOS simulator (iOS 26, the testbed's Device screen read it back) and headless Chrome | Android emulator (host tests only); real devices are not supported |
+| `setLocation` | iOS simulator (iOS 26, the testbed's Device screen read it back), Android emulator (API 34 and 36, the testbed's Location screen read it back) and headless Chrome | Real devices are not supported |
 | `setAppearance` | iOS simulator, Android emulator (API 36, read back with `cmd uimode`) and headless Chrome | A real Android device; a real iPhone is not supported |
 | `setLocale` | iOS simulator (the app relaunches in the locale), Android emulator (API 36, read back with `get-app-locales`) and headless Chrome | A real Android device |
 | `setOrientation` | iOS simulator with both runners, Android emulator (API 36 tablet, whose natural orientation is landscape) and headless Chrome | An Android phone emulator or device |
 | `setClipboard`, `assertClipboard` | iOS simulator (set, read back, and text the app copied) and headless Chrome on localhost (the page needs https or localhost) | Android is not supported (adb can't reach the clipboard) |
 | `sendPush` | iOS simulator (the testbed shows the pushed notification) | A real iPhone, Android and web are not supported |
-| `setNetwork` | Android emulator (API 36, Wi-Fi and data off and back on) and headless Chrome | A real Android device, Firefox; iOS is not supported |
-| `pushFile`, `pullFile` | iOS simulator (testbed) and Android emulator (API 36, a debuggable build, binary contents) | A real Android device; a real iPhone and web are not supported |
+| `setNetwork` | Android emulator (API 36, Wi-Fi and data off and back on; API 34, the testbed's fetch fails offline and works again online) and headless Chrome | A real Android device, Firefox; iOS is not supported |
+| `pushFile`, `pullFile` | iOS simulator (testbed) and Android emulator (API 34 and 36, a debuggable build, binary contents) | A real Android device; a real iPhone and web are not supported |
 | `validate`, `doctor`, `init` | Verified | — |
 | `init` with no device or no app in front: a menu offering the web example | Host tests (scripted input and a fake adb); the web command itself run on headless Chrome | The menu in a real terminal |
 | `doctor` hints for the iOS Team ID and for Command Line Tools without Xcode | Host tests with fake tools | A real iPhone |
