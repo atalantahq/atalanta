@@ -757,6 +757,18 @@ pub struct WebConfig {
     /// Path to a Chrome/Chromium binary. Uses PATH detection if absent.
     #[serde(alias = "chrome_path", default)]
     pub chrome_path: Option<String>,
+    /// `chromium` (the default: Chrome over CDP) or `firefox` (WebDriver
+    /// BiDi; no mocks, network wait, frames, device profiles or
+    /// `--parallel` yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<WebBrowser>,
+    /// Path to a Firefox binary, for `browser: firefox`.
+    #[serde(
+        alias = "firefox_path",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub firefox_path: Option<String>,
     /// Run browser headless (default: true).
     #[serde(default)]
     pub headless: Option<bool>,
@@ -788,6 +800,16 @@ pub struct WebConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub parallel_mode: Option<WebParallelMode>,
+}
+
+/// `web.browser`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WebBrowser {
+    #[default]
+    #[serde(alias = "chrome")]
+    Chromium,
+    Firefox,
 }
 
 /// `web.parallelMode` (W3).
