@@ -76,6 +76,7 @@ tempfile = "3"
 png = "0.18.1"
 sha2 = "0.10"
 ring = "0.17"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # The workspace's own crates. Published together (`cargo publish --workspace`),
 # so each path dependency also carries the version crates.io resolves it to.

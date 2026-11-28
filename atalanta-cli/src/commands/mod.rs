@@ -19,6 +19,7 @@ macro_rules! usage_err {
 pub mod agent;
 pub mod api;
 pub mod baselines;
+pub mod bugreport;
 pub mod daemon;
 pub mod device;
 pub mod doctor;

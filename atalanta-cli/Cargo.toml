@@ -47,6 +47,8 @@ sha2 = { workspace = true }
 serde = { workspace = true }
 libc = { workspace = true }
 async-trait = { workspace = true }
+chrono = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

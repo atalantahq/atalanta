@@ -14,6 +14,7 @@ Behaviour that applies to every command:
 |---|---|
 | `init` | Create a starter project from a running app: a first test read from its launch screen, a CI example, `.gitignore` entries ([below](#init)) |
 | `doctor [PATH]` | Check the machine and project: tools, devices, runner caches, suites ([below](#doctor)) |
+| `bugreport [RESULTS_DIR] [--suite PATH]... [--video] [--out FILE] [--issue] [--no-doctor]` | Pack results, doctor output and suites into a local zip for a GitHub issue ([below](#bugreport)) |
 | `run [PATH]` | Run a suite file, or every `*.yaml` in a folder (default `-c atalanta.yaml`). A folder run skips `atalanta-impact.yaml` and `atalanta-quarantine.yaml` |
 | `validate <file\|folder>` | Parse and validate suites without running them; a Maestro flow is converted in memory, with a warning per skipped command |
 | `api scaffold <spec> [-o FILE] [--base-url URL] [--confirm]` | Write an API test suite from an OpenAPI 3 spec ([below](#api)) |
@@ -132,6 +133,31 @@ Exit codes:
 - 0: the verdict is ready or degraded. With `--strict`, degraded exits 3, or 2 when the warnings are project warnings.
 - 2: the verdict is blocked and a project check failed.
 - 3: the verdict is blocked for any other reason.
+
+## `bugreport`
+
+`atalanta bugreport [RESULTS_DIR]` packs what a maintainer needs to debug a problem into one zip in the current directory — the results folder (`./atalanta-results` by default, the `atalanta run` default), an `atalanta doctor` report (`doctor.json`, skipped with `--no-doctor`), any `--suite` files, and a `MANIFEST.txt` listing every entry and what was skipped. It writes locally and sends nothing over the network.
+
+Zip layout:
+
+- `system.json`: Atalanta version, OS, arch, the command line used, a UTC timestamp.
+- `doctor.json` (unless `--no-doctor`).
+- `results/<relative path>`: every regular file under `RESULTS_DIR`, recursively, keeping relative paths. Video files (`.mp4`, `.webm`, `.mov`, `.h264`) are skipped unless `--video` is passed; `.lock` files, `.env` files and any file over 25 MB are skipped (listed in `MANIFEST.txt` with its size); symlinks are not followed.
+- `suites/<file name>`: each `--suite` file; a folder adds every `.yaml`/`.yml` under it. Before adding, every value under any `env:` key (at any depth) is replaced with `<removed>` so secrets do not leak into the zip. A file that is not valid YAML is skipped and listed as "not valid YAML".
+- `MANIFEST.txt`: one line per entry (`entry,path,size`), then skipped files with a reason, then a line saying the zip was written locally and nothing was sent.
+
+| Flag | Meaning |
+|---|---|
+| `RESULTS_DIR` | Results folder (default `./atalanta-results`). If the default is missing, the run continues without results and prints "no results folder at ./atalanta-results". Given explicitly and missing → exit 2. |
+| `--suite PATH` | Suite file or folder to include; may be repeated. Missing → exit 2. |
+| `--video` | Include video files from the results dir |
+| `--out FILE` | Write the zip here (default `atalanta-bugreport-<UTC yyyymmdd-HHMMSS>.zip`). An existing file is not overwritten → exit 2 naming `--out`. |
+| `--issue` | Also print a new-issue URL (never opens it) |
+| `--no-doctor` | Skip `atalanta doctor` and `doctor.json` |
+
+It prints how many results and suite files went in, each skipped file with the reason, and the zip's path and size.
+
+Exit codes: 0 written; 2 usage error; 5 zip write failure (writes to a temp name and renames, so no partial zip is left behind).
 
 ## `run` flags
 

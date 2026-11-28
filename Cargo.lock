@@ -176,6 +176,7 @@ dependencies = [
  "atalanta-nl",
  "atalanta-runner",
  "atalanta-web",
+ "chrono",
  "clap",
  "colored",
  "libc",
@@ -187,6 +188,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zip",
 ]
 
 [[package]]

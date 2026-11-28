@@ -14,9 +14,9 @@ use colored::Colorize;
 use tracing_subscriber::EnvFilter;
 
 use commands::{
-    agent, api, baselines, daemon, device, doctor, explore, gate, heal, history, init, inspect,
-    lint, login, mcp, migrate, nl_eval, repl, results, run, schema, settings, shard_plan, signing,
-    trace, validate, verify_change,
+    agent, api, baselines, bugreport, daemon, device, doctor, explore, gate, heal, history, init,
+    inspect, lint, login, mcp, migrate, nl_eval, repl, results, run, schema, settings, shard_plan,
+    signing, trace, validate, verify_change,
 };
 
 #[derive(Parser)]
@@ -53,6 +53,10 @@ enum Command {
     /// Check this machine and project: tools, devices, runner caches,
     /// suites; `--fix` applies the safe fixes, `--json` for tools
     Doctor(doctor::DoctorArgs),
+
+    /// Pack results, doctor output and suites into one local zip for a
+    /// GitHub issue (nothing is sent over the network)
+    Bugreport(bugreport::BugreportArgs),
 
     /// Manage devices (simulators/emulators); `devices up` / `down` provision them
     #[command(visible_alias = "devices")]
@@ -354,6 +358,7 @@ async fn run_command(cli: Cli) -> anyhow::Result<i32> {
         Command::Run(args) => Box::pin(run::execute(*args)).await,
         Command::Init(args) => init::execute(args).await,
         Command::Doctor(args) => Box::pin(doctor::execute(args)).await,
+        Command::Bugreport(args) => bugreport::execute(args).await,
         Command::Device { command } => device::execute(command).await,
         Command::Migrate { command } => migrate::execute(command),
         Command::Inspect(args) => Box::pin(inspect::execute(args)).await,
@@ -420,6 +425,7 @@ mod tests {
             ("gate", &cli_md),
             ("init", &cli_md),
             ("doctor", &cli_md),
+            ("bugreport", &cli_md),
             ("mcp", &both),
         ] {
             let sub = cmd

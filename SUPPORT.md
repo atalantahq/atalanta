@@ -23,6 +23,7 @@
 - The command you ran and its exit code.
 - The smallest suite that shows the problem.
 - For a failed test, the failure message and, if you can share it, the `trace.html` from `atalanta-results/traces/<test>/`. Secrets are masked in traces, but check the screenshots and logs before you attach them: they show whatever was on the screen.
+- Run `atalanta bugreport` in the project directory and attach the zip it writes (default `atalanta-bugreport-<timestamp>.zip`). It collects the results folder, an `atalanta doctor` report and any suite files you name, and writes nothing to the network — open it and check it contains nothing you want to keep private before attaching it.
 
 ## What to expect
 
