@@ -159,8 +159,8 @@ Exit codes:
 | `--changed-since REF` | Only tests the change can affect, plus risky and unmapped ones (`atalanta-impact.yaml`) |
 | `--impact-map FILE` | With `--changed-since`: the map from tests and flows to source patterns (default `atalanta-impact.yaml` next to the suite) |
 | `--fail-if-none` | With `--changed-since`: exit 2 when no test is affected |
-| `--shard M/N` | 1-based shard. `--shard-index/--shard-total` is the 0-based form |
-| `--shard-timings FILE` | Balance shards by duration, from a history JSON or JUnit XML. Give every shard the same file |
+| `--shard M/N` | 1-based shard |
+| `--shard-timings FILE` | Balance shards by duration, from a history JSON or JUnit XML. Give every shard the same file. A JUnit `time="12,5"` reads as 12.5 s and `1,200` as 1200 s; a report over 64 MB is skipped with a warning |
 | `--history-from PATH\|GLOB` | Merge history from other jobs before anything reads it. See [CI.md](CI.md) |
 
 ### Execution
@@ -204,6 +204,8 @@ Exit codes:
 | `--logs off\|on-failure\|always` | Per-test device logs (default `on-failure`, or `artifacts.logs`) |
 | `--pause-on-failure` | Stop at the first failing step, print where the evidence is, and wait: Enter continues, `r` retries the step, `q` aborts the run (exit 130). Interactive terminals only; ignored with a warning otherwise and with `--daemon` |
 | `--profile FILE`, `--profile-steps` | A Chrome/Perfetto trace of the run; where time went per action |
+
+A suite that uses a feature not yet verified on a device ([STATUS.md](STATUS.md)) gets one line per feature on stderr from `run` and `validate`, such as `warning: freezeStatusBar is experimental: …`. `ATALANTA_NO_EXPERIMENTAL_WARNINGS=1` turns them off.
 
 ## `nl-eval`
 
@@ -305,7 +307,10 @@ The model-backed commands (`explore`, `nl-eval`, `--verify`, natural-language st
 
 ## Proxies and certificates
 
-Outbound HTTPS covers AI providers, `http` steps, the App Store Connect API and MCP task webhooks. It trusts Mozilla's bundled roots **and** the operating system's trust store: the macOS keychain, Windows' store, or the system bundle on Linux. When `SSL_CERT_FILE` (a PEM bundle) or `SSL_CERT_DIR` is set, those files are read **instead of** the operating system's store. Mozilla's roots stay in both cases. A corporate proxy's or mitmproxy's CA therefore works once the machine trusts it, or once the variable names a bundle that holds it. Atalanta uses rustls and never links OpenSSL.
+Outbound HTTPS (AI providers, `http` steps, the App Store Connect API, MCP task webhooks) trusts Mozilla's bundled roots **and** the operating system's trust store, so a corporate proxy's CA works once the machine trusts it.
+
+- `SSL_CERT_FILE` (a PEM bundle) or `SSL_CERT_DIR` is read **instead of** the system store; Mozilla's roots stay.
+- Atalanta uses rustls and never links OpenSSL.
 
 `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` (or their lowercase forms) send those requests through a proxy. `NO_PROXY` lists hosts that skip it.
 
@@ -342,7 +347,7 @@ Exit codes: 0 written; 2 an unreadable spec, an existing `-o`, or `--confirm` wi
 | `--host IP` | Address to listen on (default `127.0.0.1`). Anything else exposes the device to the network, still behind the token, and prints a warning |
 | `--open` | Open the console in the default browser |
 | `--url URL` | The page the web device opens when it starts |
-| `--tests-dir DIR` | Where recorded tests are saved (new files only; default `flows`). `--flows-dir` still works |
+| `--tests-dir DIR` | Where recorded tests are saved (new files only; default `flows`). |
 | `--results-dir DIR` | What `/review` reads (default `atalanta-results`). Console runs write to `<DIR>/console/<time>-<task>/` |
 | `--app-id ID` | App for the performance chart (Android) |
 
@@ -361,7 +366,11 @@ A new viewer gets the current picture at once, from the last group of pictures i
 
 The first input takes the device's lease, the same lock `atalanta run` takes, and keeps it until *Release control* or the console exits. A device another process holds answers `busy: pid=… cmd=…` and can still be watched. When the console starts a run, it releases its lease for that `atalanta run`.
 
-**Run panel and tasks.** The panel lists the YAML files with a `tests:` key under the folder `atalanta inspect` started in. It skips `node_modules`, `target`, hidden folders and `atalanta-results`. A run is `atalanta run <suite> -d <device> --report json,html --video on-failure --logs on-failure` in that folder. Live events come through `ATALANTA_EVENTS_FILE`, one JSON line per test and step start and end (see `atalanta_common::live_events`). Tasks on one device run one at a time. A finished run lists its artifacts, and *Replay* opens its `trace.html`, which plays the video synced to the steps.
+**Run panel and tasks.** The panel lists the suites under the folder `atalanta inspect` started in (skipping `node_modules`, `target`, hidden folders and `atalanta-results`).
+
+- A run is `atalanta run <suite> -d <device> --report json,html` with video and logs on failure, streamed live into the panel.
+- Tasks on one device run one at a time.
+- A finished run lists its artifacts, and *Replay* opens its `trace.html` with the video synced to the steps.
 
 **Explore panel.** The panel takes a goal, the app (default: `--app-id`), and either a plan file from the project (`--script`, no model) or a model (`provider:model`, default the configured one). It runs `atalanta explore <goal> --app-id … -d <device> --json --inject-file <task>/inject.txt --out <task>/<goal>.yaml` in the project folder, and takes the device's lease like a run.
 
@@ -375,7 +384,7 @@ The first input takes the device's lease, the same lock `atalanta run` takes, an
 
 **Security.** Every `/api` route and WebSocket upgrade needs the token and a `Host` naming the server. Requests from another origin (`Origin`, or `Sec-Fetch-Site: cross-site` or `same-site`) are refused, and there is no CORS. Artifacts are served only from the run's own folder, with no `..` and no symlinks out. A Content-Security-Policy lets `trace.html` play its video but not call the API.
 
-The iOS mirror reads WebDriverAgent's MJPEG stream, which has no authentication. Upstream WDA listens for it on every interface whatever `USE_IP` says, and a simulator shares the Mac's network, so an unpatched build exposes the simulator's screen to the LAN. Atalanta patches its WDA clone before building it so the stream listens where `USE_IP` says: loopback for simulators, like WDA's HTTP server. A cached build from before the patch is rebuilt once. AtalantaRunner serves no MJPEG. On a cabled iPhone, WDA and its stream bind the phone's loopback unless `ATALANTA_IOS_DEVICE_LOOPBACK=0` (see [DRIVERS.md](DRIVERS.md)).
+The iOS mirror reads WebDriverAgent's MJPEG stream, which has no authentication. Upstream WDA serves it on every interface, so Atalanta patches its WDA build to serve it on loopback only, like WDA's HTTP server. AtalantaRunner serves no stream. Details are in [DRIVERS.md](DRIVERS.md).
 
 ## Agent commands
 
@@ -402,7 +411,9 @@ atalanta export --out atalanta/flow.yaml  # the session as a test, with assertio
   - 2: a malformed command line.
 - **Platforms:** Android, iOS and the web.
   - **iOS:** the commands leave WebDriverAgent running when they exit (`ATALANTA_KEEP_WDA=1` unless you set it yourself), so the next command reattaches instead of relaunching it.
-  - **Web** (`-p web`, device `web`, or a session that drives the web): Chrome dies with the process that started it, so the command is sent to `atalanta daemon`, which keeps one browser for the agent commands (apart from the drivers `run --daemon` pools). If no daemon answers, the command starts one in the background (its own process group, output in `~/.atalanta/daemon.log`) and stops early with the log's last line if it exits at start. `atalanta daemon stop` closes the browser. `type --stdin` is read by the client and forwarded. The daemon serves one request at a time: web sessions share one page, and a `run --daemon` in progress makes agent commands wait. `launch URL` opens a page.
+  - **Web** (`-p web`, device `web`): commands go to `atalanta daemon`, which keeps one browser alive between them. If no daemon is running, the first command starts one (log in `~/.atalanta/daemon.log`).
+    - The daemon serves one request at a time, so web sessions share one page and wait for a `run --daemon` in progress.
+    - `launch URL` opens a page; `atalanta daemon stop` closes the browser.
 - **Measured** (debug build, 2026-11-07), each command in a fresh process. These are single measurements on one machine, not a benchmark:
   - Android 14 emulator: `snapshot` 0.26 s, `tap` with settle and delta 0.56–0.67 s.
   - iOS 26.0.1 simulator (iPhone 17, WebDriverAgent): first `launch` 17 s with a cached runner build; then `snapshot` 0.6 s (3.7 s while each command relaunched WebDriverAgent), `press back` with settle and delta 2.2 s.
@@ -460,7 +471,9 @@ Log files and the lines embedded in `trace.html` go through the same secret mask
 
 ## Durations
 
-Flags that take a time accept a unit, and older scripts that pass a bare number keep working. `--timeout` (on `run`, `explore`, `doctor` and the agent commands) and `explore --lease-wait` take a duration with a unit: `500ms`, `30s`, `10m`, `1h` (`1.5s` works; `2m30s` doesn't). A bare number keeps the unit the flag always had, so existing scripts keep working: milliseconds on `run`, `doctor` and the agent commands, seconds on `explore`. A bare number that looks like the other unit (under 1000 on a milliseconds flag, a day or more on a seconds flag) prints a warning naming the suffixed form. Write the unit in new scripts.
+Flags that take a time (`--timeout` on `run`, `explore`, `doctor` and the agent commands, and `explore --lease-wait`) accept a unit: `500ms`, `30s`, `10m`, `1h`, `1.5s`. Compound forms like `2m30s` aren't accepted.
+
+A bare number still works with the flag's original unit: milliseconds on `run`, `doctor` and the agent commands, seconds on `explore`. A number that looks like the wrong unit prints a warning. Write the unit in new scripts.
 
 ## Exit codes
 
