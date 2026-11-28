@@ -1195,6 +1195,14 @@ const REATTACH_WINDOW: Duration = if cfg!(test) {
     Duration::from_secs(10)
 };
 
+/// adb keeps listing a killed emulator as `device` for about 2 s, so a
+/// listing this soon after the failure doesn't show the device is still there.
+const STALE_LISTING: Duration = if cfg!(test) {
+    Duration::from_millis(300)
+} else {
+    Duration::from_secs(3)
+};
+
 /// Whether an infrastructure failure's error says the device itself went
 /// away (adb's "device not found" / "offline" / "no devices", a USB
 /// disconnect), not a driver hiccup (a WDA or uiautomator restart): only
@@ -1234,22 +1242,27 @@ fn device_seems_gone(error: Option<&str>) -> bool {
 /// the 60 s command timeout), and a listing cut short by it says nothing
 /// either.
 async fn reattach(driver: &dyn PlatformDriver, device: &str, window: Duration) -> bool {
-    let deadline = tokio::time::Instant::now() + window;
+    let start = tokio::time::Instant::now();
+    let deadline = start + window;
+    let mut seen_missing = false;
     loop {
         match tokio::time::timeout_at(deadline, driver.list_devices()).await {
             Ok(Ok(list)) => {
-                if list
+                let present = list
                     .iter()
-                    .any(|d| d.id == device && d.state == atalanta_common::DeviceState::Booted)
-                {
+                    .any(|d| d.id == device && d.state == atalanta_common::DeviceState::Booted);
+                if !present {
+                    seen_missing = true;
+                } else if seen_missing || start.elapsed() >= STALE_LISTING.min(window) {
                     return true;
                 }
             }
-            Ok(Err(_)) | Err(_) => return true,
+            Ok(Err(_)) => return true,
+            Err(_) => {}
         }
         let now = tokio::time::Instant::now();
         if now >= deadline {
-            return false;
+            return !seen_missing;
         }
         tokio::time::sleep(Duration::from_millis(250).min(deadline - now)).await;
     }
@@ -1354,10 +1367,9 @@ async fn run_single(
             .record(key, &result);
     }
     let infra = result.infrastructure_failure;
-    let mut quarantined = shared.farm.record_outcome(device, infra);
-    // A device that dropped off the bus gets a short window to come back
-    // (an adb reconnect, a WDA restart); after that it is lost for this
-    // run and its work moves now, not after more failures (D-25).
+    let mut quarantined = shared.farm.record_outcome(device, infra); // A device that dropped off the bus gets a short window to come back
+                                                                     // (an adb reconnect, a WDA restart); after that it is lost for this
+                                                                     // run and its work moves now, not after more failures (D-25).
     if infra
         && !quarantined
         && device_seems_gone(result.error_message.as_deref())
@@ -1880,6 +1892,13 @@ mod tests {
     /// Devices [`SplitDriver::stop_app`] was called on.
     static STOPPED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+    /// A device that still appears Booted on its next listing, then drops off:
+    /// mirrors adb listing a killed emulator for a couple of seconds. The value
+    /// is how many more listings still show it Booted; once exhausted it moves
+    /// into `GONE` for good.
+    static LISTED_ONCE: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+        std::sync::Mutex::new(std::collections::BTreeMap::new());
+
     /// Every device works except `bad`, where nothing is ever found.
     struct SplitDriver {
         devices: Vec<String>,
@@ -1933,11 +1952,35 @@ mod tests {
             if self.devices.iter().any(|d| d.ends_with("-hanglist")) {
                 std::future::pending::<()>().await;
             }
+            if self.devices.iter().any(|d| d.ends_with("-slowlist")) {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
             let gone = GONE.lock().unwrap().clone();
+            let mut listed_once = LISTED_ONCE.lock().unwrap();
+            let mut keep: Vec<String> = Vec::new();
+            let mut exhausted: Vec<String> = Vec::new();
+            for (id, remaining) in listed_once.iter_mut() {
+                // Only this driver's own devices consume its countdown, so
+                // concurrent runs of other tests can't exhaust it.
+                if !self.devices.iter().any(|d| d == id) {
+                    continue;
+                }
+                if *remaining > 0 {
+                    *remaining -= 1;
+                    keep.push(id.clone());
+                }
+                if *remaining == 0 {
+                    exhausted.push(id.clone());
+                }
+            }
+            for id in &exhausted {
+                listed_once.remove(id);
+                GONE.lock().unwrap().insert(id.clone());
+            }
             Ok(self
                 .devices
                 .iter()
-                .filter(|id| !gone.contains(*id))
+                .filter(|id| !gone.contains(*id) || keep.contains(id))
                 .map(|id| DeviceInfo {
                     id: id.clone(),
                     name: id.clone(),
@@ -2513,6 +2556,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // D-25: a device whose launchApp says it is gone is retired once reattach
+    // sees it missing even though adb still listed it Booted right after the
+    // kill; its remaining tests move to the other device now instead of each
+    // waiting out the breaker.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dead_device_is_retired_and_its_tests_move_now() {
+        let dir = scratch("retire");
+        let driver = Arc::new(SplitDriver {
+            devices: vec!["par-retire-ok".into(), "par-retire-dead-gone".into()],
+            bad: "par-retire-dead-gone",
+            infra: true,
+        });
+        GONE.lock().unwrap().remove("par-retire-dead-gone");
+        LISTED_ONCE
+            .lock()
+            .unwrap()
+            .insert("par-retire-dead-gone".into(), 2);
+        let started = Instant::now();
+        let result = ParallelRunner::run(suite(6, 0), config(&dir), driver, 2)
+            .await
+            .unwrap();
+        assert_eq!(result.total, 6, "{:#?}", result.tests);
+        assert_eq!(result.failed, 0, "{:#?}", result.tests);
+        // The dead device got only its first failing launch; nothing after it.
+        let on_dead = result
+            .tests
+            .iter()
+            .filter(|t| {
+                t.warnings
+                    .iter()
+                    .any(|w| w.contains("par-retire-dead-gone"))
+            })
+            .count();
+        assert_eq!(on_dead, 1, "{:#?}", result.tests);
+        // The run did not drain the 30 s breaker per hit test.
+        assert!(started.elapsed() < Duration::from_secs(20));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // Review d4 m5: reattach was bounded by "window plus one listing", and a
     // listing that never answers held the actor (its lease, its permit)
     // for ever.
@@ -2532,6 +2614,18 @@ mod tests {
         .expect("reattach outlived its window");
         assert!(back, "a listing that says nothing keeps the device");
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    // A real adb listing takes tens of ms, so the last one runs into the
+    // deadline; that cut-short listing must not bring a missing device back.
+    #[tokio::test]
+    async fn a_device_missing_until_the_deadline_is_gone() {
+        let driver = SplitDriver {
+            devices: vec!["par-reattach-other-slowlist".into()],
+            bad: "none",
+            infra: false,
+        };
+        assert!(!reattach(&driver, "par-reattach-dead", Duration::from_millis(300)).await);
     }
 
     // Review d4 m5: only an error saying the device went away is worth a
