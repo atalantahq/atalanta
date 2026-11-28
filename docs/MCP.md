@@ -179,7 +179,12 @@ The default profile: five tools that cover the common workflow. Each call expand
 Read the device. `what`: `screen` (the default) [`snapshot`, with `mode: "delta"` for only the changes], `screenshot` [`screenshot`: a file path, or with `inline: true` the image, below 2,000 px], `element` [`get_element`, with `ref` or `selector`], `devices` [`list_devices`] or `a11y` [`audit_accessibility`]. Read-only.
 
 ### `act`
-Do one thing and get back what changed on screen. `action`: `tap` [`tap`], `type` [`type_text`, with `text` or `secret`], `swipe`, `scroll`, `press_key` (`key`), `launch` [`launch_app`, `app_id`], `stop` [`stop_app`], `wait` [`wait_for_element`], `assert_visible` or `assert_not_visible`; the target is a `ref` from `observe` or a `selector`. After an action that may change the screen, the server waits for the screen to settle (the device's signal on Android, else two equal reads 100 ms apart, at most 3 s), and the result has a second text block, `Screen now:` and a delta snapshot. The full tool's other arguments pass through: `clear_state` (launch), `until_visible` and `max_scrolls` (scroll), `timeout_ms` and `poll_interval_ms` (wait). A failure carries `structuredContent.error` with `retry` (`safe`, `observe_first` or `no`) and `delivered` ([Failures](#failures)).
+Do one thing and get back what changed on screen.
+
+- **`action`:** `tap`, `type` (with `text` or `secret`), `swipe`, `scroll`, `press_key` (`key`), `launch` (`app_id`), `stop`, `wait`, `assert_visible` or `assert_not_visible`. Each maps to the full tool named in the [full tools](#full-tools) list, and that tool's other arguments pass through (`clear_state`, `until_visible`, `max_scrolls`, `timeout_ms`).
+- **Target:** a `ref` from `observe`, or a `selector`.
+- **Result:** after an action that may change the screen, the server waits for it to settle (at most 3 s) and adds a `Screen now:` block with what changed.
+- **Failure:** `structuredContent.error` says whether a retry is `safe`, needs `observe_first`, or is `no`, and whether the action was `delivered` ([Failures](#failures)).
 
 ### `run`
 Background runs. With `suite` (a path in the project), `yaml` (a suite you write, run on the device) or `goal` (and `app_id`; an AI explores, spending model calls) it starts one [`run_task`] and returns its `task_id` at once; poll it. With `task_id` it returns the status [`task_status`, `wait_ms`], stops it with `stop: true` [`task_stop`] or steers an explore run with `instruction` [`task_inject`].
@@ -188,7 +193,12 @@ Background runs. With `suite` (a path in the project), `yaml` (a suite you write
 What runs left. `kind`: `failure` (the default) [`describe_failure`], `trace` [`inspect_trace`, `task_id` or `test`, `step`], `flow` [`export_session_flow`: this session as a suite], `tests` [`list_tests`] or `flows` [`list_flows`]. Read-only.
 
 ### `verify_change`
-Check on the device that a change does what its description says, with evidence for the PR: `atalanta verify-change` as a background task (poll it with `run {task_id}`). It replays the saved flow for the description with no model, or explores a new one and saves it only when it passes its trust gates. `description` and `app_id` are required; `after` names a login suite to run first. The task's summary is the bundle's `manifest.json` (verdict, cache hit, model calls, evidence), and the bundle folder (`manifest.json`, `failures.md`, `comment.md`, the run's reports and video) is in the task folder. Listed in both profiles. See [CLI.md](CLI.md).
+Check on the device that a change does what its description says, with evidence for the PR. It runs `atalanta verify-change` as a background task; poll it with `run {task_id}`.
+
+- It replays the saved test for the description with no model, or explores a new one and saves it only if it passes its trust gates.
+- `description` and `app_id` are required; `after` names a login suite to run first.
+- The summary is the bundle's `manifest.json` (verdict, cache hit, model calls, evidence). The bundle (`failures.md`, `comment.md`, reports, video) is in the task folder.
+- Listed in both profiles. See [CLI.md](CLI.md).
 
 ## Full tools
 
@@ -284,7 +294,10 @@ Start the inspector web UI on `port`, sharing the server's device connection, an
 Stop the inspector.
 
 ### `run_task`
-Run a suite in the background: `suite` (a path; default the loaded suite) or `yaml` (the suite itself), with `filter`, `tags`, `device`, `retries`, `verify` (`true`: retry a failing test once, so a flaky one is reported as flaky) and `step_screenshots` (default true). Answers at once with `task_id`, `dir`, `log` and `trace_dir`. Or explore: `goal` with `app_id` (default the loaded suite's), `platform`, `device`, `model` or `script`, `data`, `secret`, `max_steps`, `verify` (a level), `replay` and `out`; answers with `task_id`, `kind: explore`, `dir`, `log` and `out`. See [Background tasks](#background-tasks).
+Start a background task and answer at once with its `task_id`, `dir` and `log`. See [Background tasks](#background-tasks).
+
+- **Run a suite:** `suite` (a path; default the loaded suite) or `yaml` (the suite itself), with `filter`, `tags`, `device`, `retries`, `verify` (`true` retries a failure once to tell flaky from broken) and `step_screenshots` (default true).
+- **Explore a goal:** `goal` with `app_id`, `platform`, `device`, `model` or `script`, `data`, `secret`, `max_steps`, `verify` (a level), `replay` and `out`.
 
 ### `task_status`
 A task's state, progress and, once done, its summary. Without `task_id`, the session's tasks. `wait_ms` (up to 30000) waits for the step to change or the task to end. Read-only.
@@ -296,7 +309,11 @@ Stop a task (Ctrl-C to its run, which writes its reports) and wait up to `wait_m
 Give a running exploration (`run_task` with a `goal`) an `instruction`, taken in at its next planning turn. Suite runs take none and say so.
 
 ### `diagnose`
-Check the machine and device: adb and its server, Android devices (booted, authorized) and the on-device tree server (by reading the screen), Xcode, booted simulators, the iOS runner build, device leases, AI keys (names only), disk and memory. Returns `verdict` (`ready`, `degraded` or `blocked`), each check, and ordered `next_steps`, each `Run: <command>` or `Guidance: <what to do>`. `attempt_fix: true` makes only safe fixes and lists them in `fixes_applied`: restart an adb server that doesn't answer, clear lease records left by exited processes, and remove the tree server's jar from a device whose screen can't be read (only when its lease is free) so it is pushed again. `probe_device: false` skips reading the screen (a `--read-only` server never does: it pushes and starts nothing on a device); `platform` narrows the checks.
+Check the machine and device: adb, Android devices and the tree server, Xcode, simulators, the iOS runner build, device leases, AI keys (names only), disk and memory.
+
+- **Returns** a `verdict` (`ready`, `degraded` or `blocked`), each check, and ordered `next_steps` (a command to run, or guidance).
+- **`attempt_fix: true`** makes only safe fixes and lists them in `fixes_applied`: restarting an adb server that doesn't answer, clearing stale lease records, and re-pushing a broken tree server when the device is free.
+- **`probe_device: false`** skips reading the screen (a `--read-only` server never does). `platform` narrows the checks.
 
 ### `inspect_trace`
 Read a run's trace, from a task (`task_id`) or an `artifacts_dir`, for `test` (default: the newest trace). `view`: `summary` (one line per step: status, action, time, error), `search` (steps whose label, selector, error, matched element or screen text contain `query`), `step_details` (one `step`, 1-based: selector, matched element and tap point, nearest elements, settle timing, heals, warnings, error) or `step_screenshot` (the screen the step acted on, as an image with a red ring at the tap point; screenshots are kept for failing tests). Read-only.
