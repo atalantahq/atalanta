@@ -122,13 +122,14 @@ MiniWoB++ is a set of small web tasks: filling forms, clicking buttons, picking 
 
 **Why it's unofficial:** it ran in our own harness ([`bench/miniwob/`](../bench/miniwob/)), with the benchmark's 10-second limit per task removed, and the agent was changed between runs. The figures may not reproduce on the current build.
 
-### Speed against Maestro (Android)
+### Speed against Maestro and Appium (Android)
 
 The same 8-step test on the Android Settings app, written once for each tool and run on the same emulator, timed from the moment the command starts until it exits:
 
-| Tool | Time |
-|---|---|
-| Atalanta | 3.7 s |
-| Maestro | 26–27 s |
+| | Atalanta | Maestro | Appium |
+|---|---|---|---|
+| Time | 3.7 s | 26–27 s | ~30–40 s (estimate) |
+| Runtime | one static Rust binary | JVM | Node.js server plus a driver per platform |
+| Tests written in | YAML | YAML | code (Java, Python, JS, ...) |
 
-**Why it's unofficial:** this was one manual run. The script to repeat it, [`bench/head-to-head/`](../bench/head-to-head/), has not been run and recorded yet.
+**Why it's unofficial:** Atalanta and Maestro were timed in one manual run. The Appium figure is an estimate (UiAutomator2 session start plus a WebDriver round trip per step), not a measurement. The script to repeat it, [`bench/head-to-head/`](../bench/head-to-head/), has not been run and recorded yet.

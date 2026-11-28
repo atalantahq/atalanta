@@ -1,6 +1,6 @@
 # Writing suites
 
-A suite is one YAML file: an `appId`, optional `config`, reusable `flows`, and `tests`. `atalanta validate` checks a suite without running it. For editor completion:
+A suite is one YAML file: an `appId`, optional `config`, reusable `flows`, and `tests`. `atalanta validate` checks a suite without running it. Every action, selector key and setting is listed in the [DSL reference](DSL-REFERENCE.md). For editor completion:
 
 ```bash
 # first line of a suite:
