@@ -118,12 +118,16 @@ user_pref("browser.tabs.warnOnClose", false);
 "#;
 
 fn new_profile() -> std::io::Result<PathBuf> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    // macOS clocks tick in microseconds: two browsers started together got the
+    // same name, so a counter keeps them apart.
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!(
-        "atalanta-firefox-{}-{nanos:08x}",
+        "atalanta-firefox-{}-{nanos:08x}-{n}",
         std::process::id()
     ));
     let mut builder = std::fs::DirBuilder::new();
