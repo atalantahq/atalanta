@@ -32,7 +32,7 @@ Each feature has one of four states:
 |---|---|---|
 | Parser, validator, schema, selectors, settle, healing, visual comparison | Host tests | Covered on devices indirectly by the smoke and test-app suites |
 | Healed selectors written as a patch (`healed.patch`) | Host tests, including `git apply` | A healed run on a device |
-| `launchApp` arguments reaching the app | Hardware (iPhone 12), Verified (Android emulator) | — |
+| `launchApp` arguments reaching the app | Hardware (iPhone 12), Verified (Android emulator; iOS simulator with both runners, AtalantaRunner since 2026-11-28) | — |
 | Parallel runs, sharding, retries on another device | Verified | Large device pools |
 | `http` steps and API-only suites | Verified (local servers and TLS, macOS and Linux) | — |
 | Proxies and custom certificates | Verified for `http` steps (mitmproxy 12.3.1 and a custom CA, macOS, `scripts/tls-api-smoke.sh`) | AI providers through a proxy; Linux |
@@ -45,10 +45,10 @@ Each feature has one of four states:
 | CTRF report (`--report ctrf`) | Host tests | A report read by a CTRF consumer |
 | Accessibility findings with WCAG criteria, SARIF report (`--report sarif`) | Host tests | GitHub code scanning reading the file |
 | `setLocation` | iOS simulator (iOS 26, the testbed's Device screen read it back) and headless Chrome | Android emulator (host tests only); real devices are not supported |
-| `setAppearance` | iOS simulator and headless Chrome | Android (host tests only); a real iPhone is not supported |
-| `setLocale` | iOS simulator (the app relaunches in the locale) and headless Chrome | Android 13+ (host tests only) |
-| `setOrientation` | iOS simulator with both runners, and headless Chrome | Android (host tests only) |
-| `setClipboard`, `assertClipboard` | iOS simulator (set, read back, and text the app copied) | Chrome; Android is not supported (adb can't reach the clipboard) |
+| `setAppearance` | iOS simulator, Android emulator (API 36, read back with `cmd uimode`) and headless Chrome | A real Android device; a real iPhone is not supported |
+| `setLocale` | iOS simulator (the app relaunches in the locale), Android emulator (API 36, read back with `get-app-locales`) and headless Chrome | A real Android device |
+| `setOrientation` | iOS simulator with both runners, Android emulator (API 36 tablet, whose natural orientation is landscape) and headless Chrome | An Android phone emulator or device |
+| `setClipboard`, `assertClipboard` | iOS simulator (set, read back, and text the app copied) and headless Chrome on localhost (the page needs https or localhost) | Android is not supported (adb can't reach the clipboard) |
 | `sendPush` | iOS simulator (the testbed shows the pushed notification) | A real iPhone, Android and web are not supported |
 | `setNetwork` | Android emulator (API 36, Wi-Fi and data off and back on) and headless Chrome | A real Android device, Firefox; iOS is not supported |
 | `pushFile`, `pullFile` | iOS simulator (testbed) and Android emulator (API 36, a debuggable build, binary contents) | A real Android device; a real iPhone and web are not supported |
@@ -99,7 +99,7 @@ Each feature has one of four states:
 |---|---|---|
 | Chrome driver: roles, frames, mocks, device profiles, parallel contexts | Verified (macOS and Linux) | — |
 | Popups and new tabs, iframe banners, per-key typing | Verified (macOS) | Linux |
-| Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
+| Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused, and so are the device-state steps and `mockRequest`, at `validate`) | 2026-11-26 |
 | A click on a cross-origin frame that has not painted yet: retried, and `inputText` fails instead of losing the text | Host tests and headless Chrome (macOS), including under load | A real payment page |
 | Chrome profiles left by a killed run are removed at the next start | Unit test (dead owner removed, live owner and recent dirs kept) | A real Chrome killed with SIGKILL |
 | Safari | Out of scope before 1.0 | — |
