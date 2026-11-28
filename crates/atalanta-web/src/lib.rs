@@ -8,10 +8,12 @@
 //! stability promise.
 #![forbid(unsafe_code)]
 
+pub mod bidi;
 pub mod cdp;
 pub mod dom;
 pub mod driver;
 pub mod evidence;
+pub mod firefox;
 pub mod frames;
 pub mod live;
 pub mod network;
