@@ -1,0 +1,111 @@
+name: Providers
+
+# The AI providers against their real APIs, weekly: one `atalanta nl-eval`
+# pass over the built-in task set with each provider's cheapest model, k=1,
+# so a week costs cents. No device. A provider whose secrets aren't set is
+# skipped with a notice, never failed.
+#
+# Secrets: OPENAI_API_KEY; AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT,
+# AZURE_OPENAI_DEPLOYMENT; AWS_BEARER_TOKEN_BEDROCK (+ variable AWS_REGION);
+# GCP_SA_KEY (a service account JSON) and variable GOOGLE_CLOUD_PROJECT.
+
+on:
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: "1.98.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  provider:
+    name: nl-eval (${{ matrix.provider }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: openai
+            model: openai:gpt-6-luna
+            needs: OPENAI_API_KEY
+          - provider: azure-openai
+            model: azure-openai
+            needs: AZURE_OPENAI_API_KEY
+          - provider: bedrock
+            model: bedrock:anthropic.claude-haiku-5-5
+            needs: AWS_BEARER_TOKEN_BEDROCK
+          - provider: vertex
+            model: vertex:claude-haiku-5-5
+            needs: GOOGLE_APPLICATION_CREDENTIALS
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+      AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+      AZURE_OPENAI_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_DEPLOYMENT }}
+      AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      GOOGLE_CLOUD_PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Credentials present?
+        id: creds
+        shell: bash
+        env:
+          NEEDS: ${{ matrix.needs }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GCP_SA_KEY:-}" ]; then
+            umask 077
+            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp.json"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp.json" >> "$GITHUB_ENV"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp.json"
+          fi
+          if [ -z "${!NEEDS:-}" ]; then
+            echo "::notice title=Providers::$NEEDS is not set; skipping"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.creds.outputs.run == 'true'
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        if: steps.creds.outputs.run == 'true'
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.creds.outputs.run == 'true'
+        with:
+          shared-key: providers
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build atalanta
+        if: steps.creds.outputs.run == 'true'
+        run: cargo build --bin atalanta
+      - name: nl-eval against the live API
+        if: steps.creds.outputs.run == 'true'
+        shell: bash
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          model=$MODEL
+          if [ "$model" = azure-openai ]; then model="azure-openai:$AZURE_OPENAI_DEPLOYMENT"; fi
+          target/debug/atalanta nl-eval --model "$model" --tasks builtin -k 1 \
+            --json nl-eval.json --color never
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.creds.outputs.run == 'true'
+        with:
+          name: nl-eval-${{ matrix.provider }}
+          path: nl-eval.json
+          if-no-files-found: ignore
