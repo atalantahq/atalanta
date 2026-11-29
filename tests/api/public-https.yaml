@@ -1,0 +1,23 @@
+# `http`-only tests against a public HTTPS endpoint, trusted through the
+# bundled Mozilla roots. No device. Run by .github/workflows/dogfood.yml.
+config:
+  http:
+    baseUrl: "https://httpbingo.org"
+    timeoutMs: 15000
+
+tests:
+  - name: GET /get over public HTTPS returns 200 JSON
+    steps:
+      - http:
+          url: /get
+          expect:
+            status: 200
+            headers: { content-type: { contains: json } }
+            maxMs: 10000
+
+  - name: GET /status/204 returns no content
+    steps:
+      - http:
+          url: /status/204
+          expect:
+            status: 204
