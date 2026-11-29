@@ -115,7 +115,12 @@ const TWO_EMULATORS: &str = "case \"$*\" in *devices*) printf 'List of devices a
 // own rule.
 #[test]
 fn the_device_check_takes_what_the_farm_takes() {
-    for device in ["pixel", "EMULATOR-5554,emulator-5556", "*5556"] {
+    for device in [
+        "pixel",
+        "EMULATOR-5554,emulator-5556",
+        "*5556",
+        "emulator-5554,Pixel_8",
+    ] {
         let out = run_with_adb(
             "farmrule",
             TWO_EMULATORS,
@@ -128,11 +133,11 @@ fn the_device_check_takes_what_the_farm_takes() {
             text(&out)
         );
     }
-    // A list names exact ids: a name in a list is still unknown.
+    // A list names exact ids or names: a substring in a list is unknown.
     let out = run_with_adb(
         "farmrule-list",
         TWO_EMULATORS,
-        &["--parallel", "2", "--device", "emulator-5554,Pixel_8"],
+        &["--parallel", "2", "--device", "emulator-5554,Pixel"],
         &[],
     );
     assert_eq!(out.status.code(), Some(3), "{}", text(&out));

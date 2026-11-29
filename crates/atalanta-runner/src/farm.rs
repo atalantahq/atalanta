@@ -446,19 +446,19 @@ fn filter_parts(filter: &str) -> Vec<String> {
 }
 
 /// Whether device `d` passes the `--device` filter, ignoring case: a list
-/// (`simA,simB`) names exact ids; a single value is a `*` glob or else a
+/// (`simA,simB`) names exact ids or names; a single value is a `*` glob or else a
 /// substring, of the name or the id (`Pixel` is every Pixel). The farm and
 /// the CLI's up-front `--device` check share this rule.
 pub fn device_filter_matches(filter: &str, d: &DeviceInfo) -> bool {
     let parts = filter_parts(filter);
     let id = d.id.to_lowercase();
+    let name = d.name.to_lowercase();
     if parts.len() > 1 {
-        return parts.contains(&id);
+        return parts.contains(&id) || parts.contains(&name);
     }
     let Some(pat) = parts.first() else {
         return true;
     };
-    let name = d.name.to_lowercase();
     if pat.contains('*') {
         glob_match(pat, &name) || glob_match(pat, &id)
     } else {
@@ -476,9 +476,12 @@ pub fn unmatched_device_filter(
 ) -> Option<String> {
     let parts = filter_parts(filter);
     if parts.len() > 1 {
-        return parts
-            .into_iter()
-            .find(|p| !skip(p) && !devices.iter().any(|d| d.id.to_lowercase() == *p));
+        return parts.into_iter().find(|p| {
+            !skip(p)
+                && !devices
+                    .iter()
+                    .any(|d| d.id.to_lowercase() == *p || d.name.to_lowercase() == *p)
+        });
     }
     let pat = parts.into_iter().next()?;
     if skip(&pat) || devices.iter().any(|d| device_filter_matches(&pat, d)) {
@@ -523,11 +526,12 @@ mod tests {
         assert!(unmatched_device_filter("iPhone 17 Pro", &devs, none).is_none());
         assert!(unmatched_device_filter("*5554", &devs, none).is_none());
         assert!(device_filter_matches("PIXEL", &devs[2]));
-        // A list: exact ids, any case.
+        // A list: exact ids or names, any case.
         assert!(unmatched_device_filter("290403aa-1111,a1b2c3d4-2222", &devs, none).is_none());
+        assert!(unmatched_device_filter("290403aa-1111,Pixel_7", &devs, none).is_none());
         assert_eq!(
-            unmatched_device_filter("290403aa-1111,Pixel_7", &devs, none).as_deref(),
-            Some("pixel_7")
+            unmatched_device_filter("290403aa-1111,Pixel", &devs, none).as_deref(),
+            Some("pixel")
         );
         assert_eq!(
             unmatched_device_filter("Galaxy", &devs, none).as_deref(),
@@ -731,6 +735,24 @@ mod tests {
         assert_eq!(farm.refresh().await.unwrap(), 2);
         let one = DeviceFarm::with_filter(driver, 3, Some("tablet".into()));
         assert_eq!(one.refresh().await.unwrap(), 1);
+    }
+
+    #[test]
+    fn a_device_list_takes_names_as_well_as_ids() {
+        let mut a = booted("A8467918");
+        a.name = "t23-ar".into();
+        let b = booted("C9F7DA80");
+        let devices = [a.clone(), b.clone()];
+        assert!(device_filter_matches("t23-ar,C9F7DA80", &a));
+        assert!(device_filter_matches("t23-ar,C9F7DA80", &b));
+        assert_eq!(
+            unmatched_device_filter("T23-AR,c9f7da80", &devices, |_| false),
+            None
+        );
+        assert_eq!(
+            unmatched_device_filter("t23-ar,nope", &devices, |_| false),
+            Some("nope".into())
+        );
     }
 
     fn booted(id: &str) -> DeviceInfo {

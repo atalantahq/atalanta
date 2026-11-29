@@ -108,7 +108,7 @@ pub struct RunArgs {
     platform: Option<String>,
 
     /// Target device ID. Uses first available if omitted. With --parallel: an
-    /// id list (`a,b`) or a name/id pattern (`*iPhone*`) limits the device pool.
+    /// id or name list (`a,b`) or a name/id pattern (`*iPhone*`) limits the device pool.
     #[arg(short, long)]
     device: Option<String>,
 
@@ -861,9 +861,33 @@ async fn check_devices_exist_within(
         ));
     }
     if pool {
-        return Ok(None);
+        return Ok(device_list_ids(wanted, &devices));
     }
     resolve_exact_device(wanted, &devices).map_err(|e| usage_err!("--device {wanted}: {e}"))
+}
+
+/// A `--device` list with each name replaced by its device's id, when it
+/// has any names; `None` for a single value (a pool pattern) or ids only.
+fn device_list_ids(wanted: &str, devices: &[atalanta_common::DeviceInfo]) -> Option<String> {
+    let parts: Vec<&str> = wanted
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let ids: Vec<String> = parts
+        .iter()
+        .map(|p| {
+            devices
+                .iter()
+                .find(|d| d.id.eq_ignore_ascii_case(p))
+                .or_else(|| devices.iter().find(|d| d.name.eq_ignore_ascii_case(p)))
+                .map_or(p.to_string(), |d| d.id.clone())
+        })
+        .collect();
+    (ids.iter().zip(&parts).any(|(id, p)| id != p)).then(|| ids.join(","))
 }
 
 /// The first id of a `--device` list (`a,b` → `a`), or the value itself.
@@ -1783,11 +1807,12 @@ async fn prepare_devices(
         target.mode,
         target.platform == Platform::Web,
     ) {
-        if let Some(id) =
-            check_devices_exist(wanted, driver, args.parallel.is_some_and(|n| n > 1)).await?
-        {
+        let pool = args.parallel.is_some_and(|n| n > 1);
+        if let Some(id) = check_devices_exist(wanted, driver, pool).await? {
             println!("{} Device {wanted} is {id}", "=>".cyan().bold());
-            runtime_config.device_id = Some(id.clone());
+            if !pool {
+                runtime_config.device_id = Some(id.clone());
+            }
             device = Some(id);
         }
     }
@@ -3078,6 +3103,21 @@ mod folder_tests {
     #[test]
     fn the_first_of_a_device_list_bootstraps() {
         assert_eq!(super::first_device("simA, simB"), "simA");
+        let dev = |id: &str, name: &str| atalanta_common::DeviceInfo {
+            id: id.into(),
+            name: name.into(),
+            platform: atalanta_common::Platform::Ios,
+            state: atalanta_common::DeviceState::Booted,
+            os_version: None,
+            device_type: Default::default(),
+        };
+        let devices = [dev("A846", "t23-ar"), dev("C9F7", "t23-ar-16e")];
+        assert_eq!(
+            super::device_list_ids("t23-ar, T23-AR-16E", &devices).as_deref(),
+            Some("A846,C9F7")
+        );
+        assert_eq!(super::device_list_ids("A846,C9F7", &devices), None);
+        assert_eq!(super::device_list_ids("t23-ar", &devices), None);
         assert_eq!(super::first_device("emulator-5554"), "emulator-5554");
     }
 
