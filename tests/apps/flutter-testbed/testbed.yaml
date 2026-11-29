@@ -1,0 +1,41 @@
+# Atalanta suite against the Flutter testbed app (tests/apps/flutter-testbed).
+# Drives a real Flutter app on an iOS simulator through the native iOS driver,
+# which reads Flutter's Semantics tree (no Dart bridge needed on a device).
+# Build + install: ./run.sh
+appId: dev.atalanta.flutterTestbed
+
+config:
+  platform: ios
+  driver: device
+  framework: flutter
+
+tests:
+  - name: type_and_submit
+    steps:
+      - launchApp:
+          appId: dev.atalanta.flutterTestbed
+          clearState: false
+      - tap: { id: "name_field" }
+      - inputText: { selector: { id: "name_field" }, text: "Ada" }
+      - tap: { text: "Submit" }
+      - assertVisible: { text: "Hello, Ada" }
+
+  - name: scroll_to_item_40
+    steps:
+      - launchApp:
+          appId: dev.atalanta.flutterTestbed
+          clearState: false
+      - scrollUntilVisible:
+          selector: { text: "Item 40" }
+          direction: down
+          maxScrolls: 60
+
+  - name: dialog_opens_and_closes
+    steps:
+      - launchApp:
+          appId: dev.atalanta.flutterTestbed
+          clearState: false
+      - tap: { text: "Open dialog" }
+      - assertVisible: { text: "Heads up" }
+      - tap: { text: "OK" }
+      - assertNotVisible: { text: "Heads up" }

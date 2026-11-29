@@ -1,0 +1,72 @@
+# Atalanta Testbed smoke/feature suites for the android-testbed app.
+# Build: ./build.sh   Install: adb install -r build/atalanta-testbed.apk
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: form_submit_shows_greeting
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Form" }
+      - inputText:
+          selector: { id: name_field }
+          text: "Ada"
+      - tap: { id: agree_toggle }
+      - tap: { id: submit_button }
+      - assertVisible: { text: "Hello, Ada" }
+
+  - name: list_scroll_to_row_80_and_back
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "List" }
+      - scrollUntilVisible:
+          selector: { text: "Row 80" }
+          direction: down
+          maxScrolls: 50
+      - tap: { text: "Row 80" }
+      - assertVisible: { text: "Detail of row 80" }
+      - pressKey: { key: back }
+      - assertVisible: { text: "Row 80" }
+
+  - name: dialog_is_dismissed
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Dialog" }
+      - tap: { id: show_dialog }
+      - assertVisible: { text: "Test dialog" }
+      - tap: { text: "OK" }
+      - assertNotVisible: { text: "Test dialog" }
+
+  - name: spinner_selects_cherry
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Spinner" }
+      - tap: { id: fruit_picker }
+      - tap: { text: "Cherry" }
+      - assertVisible: { text: "Picked: Cherry" }
+
+  - name: network_fetch_shows_status
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+          arguments:
+            fetchURL: "https://example.com"
+      - tap: { text: "Network" }
+      - tap: { id: fetch_button }
+      - assertVisible: { text: "status=200" }

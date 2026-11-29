@@ -1,0 +1,29 @@
+# Atalanta React Native testbed (Expo, bare/prebuild).
+# Drives a real React Native app on an iOS simulator to prove Atalanta works on RN.
+# Build: ./run.sh (from this dir); it builds the app, installs it and runs the suite.
+appId: dev.atalanta.rnTestbed
+
+config:
+  platform: ios
+  framework: react_native
+
+tests:
+  - name: type_and_submit
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: name_field }
+      - inputText: { selector: { id: name_field }, text: "Ada" }
+      - tap: { id: submit_button }
+      - assertVisible: { text: "Hello, Ada" }
+  - name: scroll_to_item_40
+    steps:
+      - launchApp: { clearState: true }
+      - scrollUntilVisible: { selector: { text: "Item 40" } }
+      - assertVisible: { text: "Item 40" }
+  - name: modal_opens_and_closes
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { text: "Open modal" }
+      - assertVisible: { text: "Heads up" }
+      - tap: { id: close_modal }
+      - assertNotVisible: { text: "Heads up" }

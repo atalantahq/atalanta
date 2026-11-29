@@ -1,0 +1,15 @@
+# Asks the Atalanta Testbed iOS app for location permission.
+appId: dev.atalanta.testbed
+
+config:
+  platform: ios
+
+tests:
+  - name: ask_location_shows_status
+    tags: [permissions, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Permissions" }
+      - tap: { id: "ask_location" }
+      # Atalanta answers the system prompt with its most permissive button.
+      - assertVisible: { id: "location_status", textMatches: "authorizedWhenInUse" }

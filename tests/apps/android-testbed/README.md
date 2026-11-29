@@ -1,0 +1,38 @@
+# Atalanta Testbed app (Android)
+
+A tiny Android test app (`package: dev.atalanta.testbed`) driven by Atalanta
+smoke/feature suites instead of the OS Settings app. Built without Gradle using
+`aapt2`, `javac`, `d8`, `zipalign` and `apksigner` from the Android SDK.
+
+## Screens
+
+- **Home** — list of buttons, one per screen.
+- **Form** — name + password fields, an "I agree" checkbox, a Submit button that
+  writes a greeting.
+- **List** — 100 rows; tapping a row opens its detail.
+- **Dialog** — shows an app-owned `AlertDialog`.
+- **Spinner** — fruit picker (Apple/Banana/Cherry/Date) echoing the choice.
+- **Permissions** — requests `ACCESS_FINE_LOCATION`, reports granted/denied.
+- **Network** — fetches the `fetchURL` launch-intent extra, shows HTTP status +
+  body.
+- **Crash** — throws a `RuntimeException` (used by `crash.yaml`, expected to
+  fail reporting a crash).
+
+## Build
+
+```
+./build.sh   # -> build/atalanta-testbed.apk
+```
+
+`PLATFORM` and `BUILD_TOOLS` are overridable; defaults come from
+`probes/android/atalanta-tree-server/toolchain.env`.
+
+## Install / run
+
+```
+adb install -r build/atalanta-testbed.apk
+adb shell am start -n dev.atalanta.testbed/.HomeActivity
+```
+
+The `run.sh` script installs the app, waits for the device, and runs the
+Atalanta suites (`testbed.yaml`, `crash.yaml`, `permissions.yaml`) against it.

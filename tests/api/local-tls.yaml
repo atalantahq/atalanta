@@ -1,0 +1,64 @@
+# Local TLS smoke: an `http`-only suite against a Python HTTPS
+# server on 127.0.0.1 with a real CA + leaf cert. Runs with no device and no
+# `appId`. `SSL_CERT_FILE` (set by scripts/tls-api-smoke.sh) names the CA,
+# so the leaf cert is trusted without `config.http.insecure`. Running the
+# same suite without `SSL_CERT_FILE` must fail: the self-signed leaf is not
+# in Mozilla's roots.
+config:
+  http:
+    baseUrl: "${API_BASE}"
+    timeoutMs: 8000
+    headers: { X-Client: atalanta-tls }
+
+tests:
+  - name: GET /json returns status 200 and the expected body
+    steps:
+      - http:
+          url: /json
+          expect:
+            status: 200
+            headers: { content-type: { contains: json }, x-atalanta-fixture: tls }
+            json:
+              status: ok
+              items: { length: 2 }
+              items[0].sku: A1
+              items[1].qty: 1
+            maxMs: 5000
+
+  - name: POST /echo echoes the JSON body
+    steps:
+      - http:
+          method: POST
+          url: /echo
+          json: { sku: "C3", qty: 5 }
+          expect:
+            status: 200
+            json:
+              "$.echo.sku": C3
+              "$.echo.qty": 5
+
+  - name: capture-and-reuse /item then reuse the id
+    steps:
+      - http:
+          url: /item/A1
+          expect:
+            status: 200
+            json:
+              id: A1
+              name: widget A1
+          capture: { ITEM_ID: id }
+      - http:
+          url: /item/${ITEM_ID}
+          expect:
+            status: 200
+            json:
+              id: "${ITEM_ID}"
+
+  - name: header check config.http.headers go with every request
+    steps:
+      - http:
+          url: /json
+          headers: { X-Trial: one }
+          expect:
+            status: 200
+            headers: { x-atalanta-fixture: tls }
