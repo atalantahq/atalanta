@@ -420,7 +420,7 @@ A selector is a map. `css` or `xpath` (web only) stand alone; otherwise at least
 - `settings` (map) - Driver and runtime settings (`atalanta settings` lists them); flat `android.scroll:` or nested keys
 - `sync` (map: `intervalMs`?, `maxTimerMs`?, `mode`?, `quietMs`?, `reactionMs`?, `settleCapMs`?, `stabilityCount`?, `timeoutMs`?)
 - `verify` (one of `off`, `final`, `checkpoints`, `strict`) - AI checks: off (default; deterministic assertions only), final (the test's description holds at the end), checkpoints (also after assert: and checkpoint: steps; failures reported at the end), strict (the first failed check fails the test)
-- `web` (map: `block`?, `device`?, `mocks`?, `parallelMode`?, `settle`?)
+- `web` (map: `block`?, `browser`?, `device`?, `firefoxPath`?, `mocks`?, `parallelMode`?, `settle`?)
 
 ### `config.accessibility`
 
@@ -541,11 +541,13 @@ A selector is a map. `css` or `xpath` (web only) stand alone; otherwise at least
 ### `config.web`
 
 - `block` (list of string)
+- `browser` (one of `chromium`, `chrome`, `firefox`) - chromium (default: Chrome over CDP) or firefox (WebDriver BiDi; no mocks, block, network wait, cross-origin frames, device profiles, --parallel or video yet)
 - `device` (string) - A mobile-web profile from Playwright's device list (any name, or "<name> landscape"): viewport, pixel ratio, user agent, mobile layout and touch (Chromium, not Safari)
+- `firefoxPath` (string) - The Firefox binary for browser: firefox (default: the usual install locations, or ATALANTA_FIREFOX_PATH)
 - `mocks` (list of map: `block`?, `body`?, `delayMs`?, `file`?, `headers`?, `json`?, `method`?, `status`?, `times`?, `url`)
 - `parallelMode` (one of `contexts`, `processes`) - What each --parallel browser is: contexts (default: browser contexts in one Chrome, each with its own cookies, storage and mocks) or processes (a Chrome process each)
 - `settle` (map: `capMs`?, `quietMs`?, `reactionMs`?) - Web-only settle timings; they win over sync.* on the web (defaults: 30 ms reaction, sync.quietMs, 1 s cap)
-- Also read: `startUrl`, `width`, `height`, `chromePath`, `browser`, `firefoxPath`, `headless`, `extraArgs`.
+- Also read: `startUrl`, `width`, `height`, `chromePath`, `headless`, `extraArgs`.
 
 ## Settings
 

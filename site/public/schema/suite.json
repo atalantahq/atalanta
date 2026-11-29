@@ -4689,6 +4689,14 @@
               },
               "type": "array"
             },
+            "browser": {
+              "description": "chromium (default: Chrome over CDP) or firefox (WebDriver BiDi; no mocks, block, network wait, cross-origin frames, device profiles, --parallel or video yet)",
+              "enum": [
+                "chromium",
+                "chrome",
+                "firefox"
+              ]
+            },
             "device": {
               "description": "A mobile-web profile from Playwright's device list (any name, or \"<name> landscape\"): viewport, pixel ratio, user agent, mobile layout and touch (Chromium, not Safari)",
               "examples": [
@@ -4702,6 +4710,10 @@
                 "iPad Mini",
                 "iPad Pro 11"
               ],
+              "type": "string"
+            },
+            "firefoxPath": {
+              "description": "The Firefox binary for browser: firefox (default: the usual install locations, or ATALANTA_FIREFOX_PATH)",
               "type": "string"
             },
             "mocks": {
