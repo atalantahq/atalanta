@@ -52,6 +52,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - `--parallel`: an Android emulator that dies mid-run is retired after its first failed test, so its work moves at once instead of each test waiting out the circuit breaker on it; when every device dies, the remaining tests fail at once (exit 3).
 - iOS: Wi-Fi-paired iPhones, picker wheels, taps right after a push and the runner's scroll distance work again; permission prompts are answered in every iOS language; the sync probe no longer waits on iOS 26 glass animations that never end.
+- iOS: AtalantaRunner no longer denies permission prompts. XCTest answered a system alert in the way of a tap with "Don't Allow" before Atalanta's "Allow" landed; the runner now turns that off, as WebDriverAgent does. It also presses the volume buttons on a real iPhone.
 - iOS: on a real iPhone the typed text is read back and a dropped tail is typed once more, then the step fails; simulator app containers are cached until the next install.
 - Android: a crashed task is gone before the next launch, and SystemUI is asked for demo mode.
 - Android: the first read of a WebView waits once for its page.

@@ -82,6 +82,9 @@ mod tests {
             // Picker wheels through XCTest's own adjust.
             "case (\"POST\", \"atalanta/pickerWheel\"):",
             "wheel.adjust(toPickerWheelValue: value)",
+            // XCTest must not answer a system alert itself ("Don't Allow").
+            "NSSelectorFromString(\"doesNotHandleUIInterruptions\")",
+            "Interruptions.disable()",
             "NSSelectorFromString(\"_XCT_requestElementAtPoint:reply:\")",
             "guard proxy.responds(to: sel)",
             "guard cls.responds(to: shared)",
