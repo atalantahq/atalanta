@@ -21,3 +21,4 @@ Exit codes: 0 passed, 1 a test failed, 2 usage or config, 3 device or infrastruc
 - [Benchmarks](https://raw.githubusercontent.com/atalantahq/atalanta/main/docs/BENCHMARKS.md): AndroidWorld and other runs
 - [0.2.0 changes](https://raw.githubusercontent.com/atalantahq/atalanta/main/docs/CHANGELOG-0.2.0.md): Each behaviour change and how to adapt a suite
 - [Verification status](https://raw.githubusercontent.com/atalantahq/atalanta/main/docs/STATUS.md): What has been run on which devices
+- [Roadmap](https://raw.githubusercontent.com/atalantahq/atalanta/main/docs/ROADMAP.md): What's planned for the next releases
