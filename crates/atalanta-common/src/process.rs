@@ -541,23 +541,23 @@ mod tests {
         let _serial = SERIAL.lock().await;
         let dir = std::env::temp_dir().join(format!("atalanta-pid-redo-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
+        // A helper writing into the profile until it is killed, as Chrome's do.
+        let mut child = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(r#"while :; do mkdir -p "$0/Default" && echo {} > "$0/Default/Preferences"; done"#)
+            .arg(&dir)
             .spawn()
             .unwrap();
         let _guard = register_pid(child.id(), Some(dir.clone()));
-        let writer_dir = dir.clone();
-        let writer = std::thread::spawn(move || {
-            let end = std::time::Instant::now() + Duration::from_millis(300);
-            while std::time::Instant::now() < end {
-                let _ = std::fs::create_dir_all(writer_dir.join("Default"));
-                let _ = std::fs::write(writer_dir.join("Default/Preferences"), b"{}");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        });
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !dir.join("Default/Preferences").exists() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the helper never wrote"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
         kill_all_groups();
-        writer.join().unwrap();
-        let _ = child.kill();
         let _ = child.wait();
         assert!(!dir.exists(), "the helper's write brought the dir back");
     }
