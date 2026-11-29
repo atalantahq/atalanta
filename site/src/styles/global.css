@@ -43,6 +43,7 @@ code, kbd, pre { font-family: var(--mono); }
 .badge { font: 500 11.5px/1 var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 5px 9px; white-space: nowrap; }
 .nav-links { display: flex; gap: 4px; margin-left: 8px; }
 .nav-links a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 6px 10px; border-radius: var(--r-sm); transition: color .15s, background .15s; }
+.ask-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; color: var(--brand-text); }
 .nav-links a:hover, .nav-links a[aria-current] { color: var(--text); background: var(--raised); }
 .nav-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .icon-btn, .search-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; min-width: 34px; padding: 0 9px; color: var(--muted);

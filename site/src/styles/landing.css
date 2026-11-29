@@ -35,6 +35,7 @@ h2.sec { font-size: clamp(1.9rem, 3.6vw, 3rem); font-weight: 600; letter-spacing
 .more:hover::after { transform: translateX(3px); }
 .codewin { margin: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--code-bg); overflow: hidden; position: relative; min-width: 0; }
 .codewin figcaption { font: 500 12.5px var(--mono); color: var(--faint); padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--band); }
+.codewin figcaption .lang { float: right; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; margin-right: 52px; }
 .codewin .astro-code { border: 0; border-radius: 0; padding: 18px 20px; font-size: 13.5px; }
 .codewin .copy { top: 5px; }
 .band-head { margin-bottom: 44px; }
@@ -129,3 +130,11 @@ canvas.hero-track { position: absolute; inset: 0; width: 100%; height: 100%; dis
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; }
 }
+
+/* Screenshots and recordings of real runs. */
+.shot { margin: 40px 0 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--code-bg); overflow: hidden; }
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption { font-size: 13.5px; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--border); background: var(--band); }
+.shot.demo { margin: 0 0 40px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .55); }
+.lede .speed { color: var(--text); font-weight: 600; }
+.lede a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }

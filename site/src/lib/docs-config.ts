@@ -3,17 +3,18 @@
  * or the build fails. Paths are relative to the repo root.
  * A slug of '' is /docs/ itself.
  */
-export interface PageDef { label: string; slug: string; source: string }
+/** hidden: built and linkable, but left out of the sidebar and pager. */
+export interface PageDef { label: string; slug: string; source: string; hidden?: boolean }
 export interface GroupDef { title: string; pages: PageDef[] }
 
 export const GROUPS: GroupDef[] = [
   { title: 'Start here', pages: [
-    { label: 'Overview', slug: '', source: 'README.md' },
+    { label: 'Overview', slug: '', source: 'site/overview.md' },
     { label: 'Guide', slug: 'guide', source: 'docs/GUIDE.md' },
   ]},
   { title: 'Writing tests', pages: [
     { label: 'Writing suites', slug: 'dsl', source: 'docs/DSL.md' },
-    { label: 'DSL reference', slug: 'dsl-reference', source: 'docs/DSL-REFERENCE.md' },
+    { label: 'DSL reference', slug: 'dsl-reference', source: 'docs/DSL-REFERENCE.md', hidden: true },
   ]},
   { title: 'Running tests', pages: [
     { label: 'CLI', slug: 'cli', source: 'docs/CLI.md' },
@@ -26,17 +27,16 @@ export const GROUPS: GroupDef[] = [
     { label: 'Explore', slug: 'explore', source: 'docs/EXPLORE.md' },
     { label: 'AI providers', slug: 'ai-providers', source: 'docs/AI-PROVIDERS.md' },
   ]},
-  { title: 'Trust', pages: [
+  { title: 'Security and benchmarks', pages: [
     { label: 'Security', slug: 'security', source: 'docs/SECURITY.md' },
-    { label: 'Security policy', slug: 'security-policy', source: 'SECURITY.md' },
-    { label: 'Verification status', slug: 'status', source: 'docs/STATUS.md' },
+    { label: 'Security policy', slug: 'security-policy', source: 'SECURITY.md', hidden: true },
     { label: 'Benchmarks', slug: 'benchmarks', source: 'docs/BENCHMARKS.md' },
   ]},
   { title: 'Project', pages: [
     { label: 'Architecture', slug: 'architecture', source: 'docs/ARCHITECTURE.md' },
-    { label: '0.2.0 changes', slug: 'changelog-0-2-0', source: 'docs/CHANGELOG-0.2.0.md' },
-    { label: 'Roadmap', slug: 'roadmap', source: 'docs/ROADMAP.md' },
     { label: 'Changelog', slug: 'changelog', source: 'CHANGELOG.md' },
+    { label: '0.2.0 changes', slug: 'changelog-0-2-0', source: 'docs/CHANGELOG-0.2.0.md', hidden: true },
+    { label: 'Verification status', slug: 'status', source: 'docs/STATUS.md' },
     { label: 'Contributing', slug: 'contributing', source: 'CONTRIBUTING.md' },
     { label: 'Support', slug: 'support', source: 'SUPPORT.md' },
   ]},

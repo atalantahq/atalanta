@@ -1,34 +1,32 @@
 ---
 import Base from './Base.astro';
 import { url } from '../lib/url';
-import { REPO_URL } from '../lib/site';
+import { REPO_URL, RAW_URL, ASK_AI_URL } from '../lib/site';
 import { GROUPS } from '../lib/docs-config';
 import '../styles/docs.css';
 import type { DocPage } from '../lib/docs';
 
 interface Props { page: DocPage }
 const { page } = Astro.props;
-const flat = GROUPS.flatMap((g) => g.pages);
+const flat = GROUPS.flatMap((g) => g.pages.filter((p) => !p.hidden));
 const i = flat.findIndex((p) => p.source === page.source);
-const prev = flat[i - 1], next = flat[i + 1];
+const prev = i > 0 ? flat[i - 1] : undefined, next = i >= 0 ? flat[i + 1] : undefined;
 const route = (slug: string) => url(slug ? `/docs/${slug}/` : '/docs/');
 const toc = page.headings;
-const mdUrl = url(`/docs/${page.slug || 'index'}.md`);
 ---
-<Base title={page.slug ? page.title : 'Documentation'} description={page.description} docs bodyClass="docs" ogImage={`/og/${page.slug || 'index'}.png`}>
-  <link slot="head" rel="alternate" type="text/markdown" href={mdUrl} />
+<Base title={page.slug ? page.title : 'Documentation'} description={page.description} docs bodyClass="docs">
   <div class="docs-shell wrap">
     <div class="scrim" data-scrim></div>
     <aside class="sidebar" aria-label="Documentation">
       <nav>
         <div class="drawer-links">
-          <a href={url('/')}>Home</a><a href={url('/docs/dsl/')}>DSL</a><a href={url('/docs/cli/')}>CLI</a><a href={url('/docs/agents/')}>Agents</a><a href={url('/docs/status/')}>Status</a>
+          <a href={url('/')}>Home</a><a href={url('/docs/dsl/')}>DSL</a><a href={url('/docs/cli/')}>CLI</a><a href={url('/docs/agents/')}>Agents</a><a href={ASK_AI_URL}><svg class="ask-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2z"/><path d="M19 14l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14z"/></svg>Ask AI</a>
         </div>
         {GROUPS.map((g) => (
           <div class="side-group">
             <p class="side-title">{g.title}</p>
             <ul>
-              {g.pages.map((p) => (
+              {g.pages.filter((p) => !p.hidden).map((p) => (
                 <li><a href={route(p.slug)} aria-current={p.source === page.source ? 'page' : undefined}>{p.label}</a></li>
               ))}
             </ul>
@@ -46,7 +44,7 @@ const mdUrl = url(`/docs/${page.slug || 'index'}.md`);
       <footer class="doc-foot" data-pagefind-ignore>
         <p class="doc-links">
           <a href={`${REPO_URL}/edit/main/${page.source}`}>Edit this page on GitHub</a>
-          <a href={mdUrl}>View as Markdown</a>
+          <a href={`${RAW_URL}/${page.source}`}>View as Markdown</a>
         </p>
         <nav class="pager" aria-label="Previous and next page">
           {prev ? <a class="prev" href={route(prev.slug)}><span>Previous</span>{prev.label}</a> : <span />}
