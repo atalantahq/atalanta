@@ -72,6 +72,7 @@ final class AtalantaRunnerUITests: XCTestCase {
         if env["ATALANTA_RUNNER_WAIT_FOR_IDLE"] != "1" {
             print("AtalantaRunner: XCTest idle waits \(Quiescence.disable() ? "off" : "on (hook not found)")")
         }
+        print("AtalantaRunner: XCTest alert handling \(Interruptions.disable() ? "off" : "on (hook not found)")")
         // `USE_IP` (WDA's variable) binds one address: Atalanta passes
         // 127.0.0.1 on simulators, which share the Mac's network (VEL-152).
         let server = try HTTPServer(port: port, host: env["USE_IP"], router: Router())
@@ -138,6 +139,22 @@ enum Quiescence {
             return true
         }
         return false
+    }
+}
+
+/// A system alert in the way of an action on the app makes XCTest answer it
+/// itself, with its cancel button: a location prompt Atalanta was tapping
+/// "Allow While Using App" on came out denied. WebDriverAgent turns this off
+/// the same way (`fb_disableUIInterruptionsHandling`).
+enum Interruptions {
+    static func disable() -> Bool {
+        guard let m = class_getInstanceMethod(XCUIApplication.self,
+                                              NSSelectorFromString("doesNotHandleUIInterruptions")) else {
+            return false
+        }
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        method_setImplementation(m, imp_implementationWithBlock(yes))
+        return true
     }
 }
 
@@ -315,9 +332,19 @@ final class Router {
             }
             return .ok(NSNull())
         case ("POST", "wda/pressButton"):
-            switch req.json["name"] as? String {
+            let name = req.json["name"] as? String ?? ""
+            switch name {
             case "home": XCUIDevice.shared.press(.home)
-            default: return .error(400, "invalid argument", "only home exists on a simulator")
+            #if !targetEnvironment(simulator)
+            case "volumeUp": XCUIDevice.shared.press(.volumeUp)
+            case "volumeDown": XCUIDevice.shared.press(.volumeDown)
+            #endif
+            default:
+                #if targetEnvironment(simulator)
+                return .error(400, "invalid argument", "a simulator has only the home button, not \(name)")
+                #else
+                return .error(400, "invalid argument", "unknown button \(name): home, volumeUp or volumeDown")
+                #endif
             }
             return .ok(NSNull())
         case ("GET", "screenshot"):
