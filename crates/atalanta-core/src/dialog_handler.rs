@@ -108,9 +108,12 @@ impl DialogHandler {
         let mut all_dismiss_labels = Vec::new();
         let mut seen = HashSet::new();
 
+        // The prompts' own buttons in every other language (de-DE: the
+        // English labels found nothing and the prompt stayed up).
         for label in IOS_DISMISS_LABELS
             .iter()
             .chain(ANDROID_DISMISS_LABELS.iter())
+            .chain(crate::ios_dialog_labels::IOS_GRANT_LABELS.iter())
         {
             if seen.insert(*label) {
                 all_dismiss_labels.push((*label).to_string());
@@ -623,6 +626,31 @@ mod tests {
         assert_eq!(
             button.unwrap().label.as_deref(),
             Some("Allow While Using App")
+        );
+    }
+
+    #[test]
+    fn a_german_location_prompt_is_answered_while_using() {
+        let handler = DialogHandler::new(DialogConfig::default());
+        let mut alert = make_ios_alert(vec![
+            make_button("Einmal erlauben", "XCUIElementTypeButton"),
+            make_button("Beim Verwenden der App erlauben", "XCUIElementTypeButton"),
+            make_button("Nicht erlauben", "XCUIElementTypeButton"),
+        ]);
+        alert.label = Some("Darf \u{201e}Shop\u{201c} deinen Standort verwenden?".into());
+        for b in &mut alert.children {
+            b.platform_id = format!("{IOS_SYSTEM_ALERT_BUTTON}{}", b.platform_id);
+        }
+        let root = Element {
+            element_type: "Application".to_string(),
+            visible: true,
+            enabled: true,
+            children: vec![alert],
+            ..Default::default()
+        };
+        assert_eq!(
+            handler.find_dismiss_button(&root).and_then(|b| b.label),
+            Some("Beim Verwenden der App erlauben".to_string())
         );
     }
 
