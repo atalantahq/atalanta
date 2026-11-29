@@ -125,6 +125,16 @@ pub fn print_suite_warnings(suite: &atalanta_common::TestSuite, path: &str) {
     for w in atalanta_core::validator::suite_warnings(suite) {
         println!("  {} {path}: {w}", "warning:".yellow().bold());
     }
+    if std::env::var_os("ATALANTA_NO_EXPERIMENTAL_WARNINGS").is_none() {
+        for f in atalanta_core::experimental::experimental_features(suite) {
+            eprintln!(
+                "  {} {} is experimental: {}",
+                "warning:".yellow().bold(),
+                f.feature,
+                f.note
+            );
+        }
+    }
 }
 
 /// Warn about suite, test, flow and `config:` keys nothing reads (serde
