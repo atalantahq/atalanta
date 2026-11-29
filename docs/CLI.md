@@ -160,6 +160,8 @@ Exit codes:
 | `--impact-map FILE` | With `--changed-since`: the map from tests and flows to source patterns (default `atalanta-impact.yaml` next to the suite) |
 | `--fail-if-none` | With `--changed-since`: exit 2 when no test is affected |
 | `--shard M/N` | 1-based shard |
+| `--shard-index I` | 0-based shard index (alternative to `--shard`; requires `--shard-total`) |
+| `--shard-total N` | Total shard count (with `--shard-index`) |
 | `--shard-timings FILE` | Balance shards by duration, from a history JSON or JUnit XML. Give every shard the same file. A JUnit `time="12,5"` reads as 12.5 s and `1,200` as 1200 s; a report over 64 MB is skipped with a warning |
 | `--history-from PATH\|GLOB` | Merge history from other jobs before anything reads it. See [CI.md](CI.md) |
 
