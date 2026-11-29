@@ -115,6 +115,7 @@ user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("app.update.disabledForTesting", true);
 user_pref("browser.tabs.warnOnClose", false);
+user_pref("general.smoothScroll", false);
 "#;
 
 fn new_profile() -> std::io::Result<PathBuf> {
