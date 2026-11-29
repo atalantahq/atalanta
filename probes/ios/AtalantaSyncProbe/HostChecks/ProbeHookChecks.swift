@@ -188,7 +188,15 @@ func perpetualChecks(port: UInt16) {
     for _ in 0..<12 { spin(0.1); samples.append(DelayedWorkTracker.pendingCount(maxInterval: nil)) }
     check(ticker.hits >= 5 && samples.last == 0 && state.isIdle && state.pendingReasons.contains("ignored: perpetual timer"),
           "M3: a performSelector that re-schedules itself as it runs stops counting, reported as ignored (\(samples), \(state.pendingReasons))")
-    let idleReply = askAll(port, [#"{"cmd":"wait_idle","timeout_ms":500}"#])
+    // Ask off the main thread and keep its run loop going, as an app's is:
+    // blocked, the poller can't re-post and drops out of the count.
+    var idleReply: [String] = []
+    let answered = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+        idleReply = askAll(port, [#"{"cmd":"wait_idle","timeout_ms":500}"#])
+        answered.signal()
+    }
+    while answered.wait(timeout: .now()) == .timedOut { spin(0.01) }
     check(idleReply.first?.contains("\"idle\":true") == true && idleReply.first?.contains("ignored: perpetual timer") == true,
           "M3: wait_idle is idle and says what it ignored (\(idleReply))")
     let oneShot = PerformTarget()
