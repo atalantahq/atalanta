@@ -43,4 +43,4 @@ export const GROUPS: GroupDef[] = [
 ];
 
 /** docs/*.md files that are deliberately not published. */
-export const IGNORED = ['docs/README.md'];
+export const IGNORED = ['docs/README.md', 'docs/ROADMAP.md'];
