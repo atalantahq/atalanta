@@ -572,7 +572,7 @@ impl AiSettings {
                     .map(|k| k.to_string())
             })
             .or_else(|| preset.key_envs.first().map(|k| k.to_string()));
-        let api_key = api_key_env.as_deref().and_then(&get).map(Secret::new);
+        let api_key = api_key_env.as_deref().and_then(get).map(Secret::new);
         let base_url = get("ATALANTA_NL_API_URL")
             .or_else(|| cfg_field(&cfg.base_url))
             .or_else(|| preset.url_envs.iter().find_map(|k| get(k)));
