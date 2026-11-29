@@ -606,8 +606,10 @@ impl Adb {
 
 /// `wm size` plus the display rotation, in one shell call. Android 10+
 /// prints `mDisplayRotation=ROTATION_90` in `dumpsys window displays`, older
-/// ones `mCurrentRotation=1` / `mRotation=1`. `true`: no match is no error.
-pub(crate) const SCREEN_SIZE_CMD: &str = "wm size; dumpsys window displays | grep -m1 -E 'mDisplayRotation=|mCurrentRotation=|mRotation=[0-9R]'; true";
+/// ones `mCurrentRotation=1` / `mRotation=1`. The display headers are kept:
+/// other displays (the video recorder's virtual one) can come first.
+/// `true`: no match is no error.
+pub(crate) const SCREEN_SIZE_CMD: &str = "wm size; dumpsys window displays | grep -E 'Display: mDisplayId=|mDisplayRotation=|mCurrentRotation=|mRotation=[0-9R]'; true";
 
 /// Width and height of the screen as it's shown now. `wm size` reports the
 /// natural (portrait) size; an override (`wm size 720x1280`) wins over the
@@ -636,6 +638,7 @@ pub(crate) fn parse_screen_size(output: &str) -> (i32, i32) {
 /// `mDisplayRotation=ROTATION_90`, `mCurrentRotation=1`, `mRotation=1`, or
 /// `dumpsys input`'s `SurfaceOrientation: 1`.
 fn rotation(output: &str) -> Option<u8> {
+    let output = default_display(output);
     let value = |v: &str| -> Option<u8> {
         let v = v.trim_start();
         let token: String = v
@@ -659,6 +662,32 @@ fn rotation(output: &str) -> Option<u8> {
             .lines()
             .find_map(|l| l.split_once(key).and_then(|(_, rest)| value(rest)))
     })
+}
+
+/// The lines of display 0 in `dumpsys window displays` output, or all of
+/// `output` when it names no displays.
+fn default_display(output: &str) -> String {
+    let id = |l: &str| {
+        l.trim().strip_prefix("Display: mDisplayId=").map(|r| {
+            r.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+    };
+    if !output.lines().any(|l| id(l).as_deref() == Some("0")) {
+        return output.to_string();
+    }
+    let mut on_default = false;
+    let mut out = String::new();
+    for l in output.lines() {
+        if let Some(d) = id(l) {
+            on_default = d == "0";
+        } else if on_default {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// `uiautomator dump` to a file of its own (never one an earlier dump
@@ -1482,5 +1511,13 @@ mod remote_tests {
             parse_screen_size("Physical size: 1080x2340\n  mCurrentRotation=3\n"),
             (2340, 1080)
         );
+    }
+
+    /// The video recorder's virtual display is listed before the screen; its
+    /// rotation 0 made a landscape tablet read as portrait (SUNMI OrderPAD).
+    #[test]
+    fn screen_size_reads_the_rotation_of_display_0() {
+        let out = "Physical size: 1080x2400\nOverride size: 1200x1920\n  Display: mDisplayId=51\n  overrideConfig={0.0 winConfig={ mBounds=Rect(0, 0 - 1280, 800) mDisplayRotation=ROTATION_0 mRotation=ROTATION_0}\n    mRotation=0 mDeferredRotationPauseCount=0\n  Display: mDisplayId=0 (organized)\n  overrideConfig={1.0 winConfig={ mBounds=Rect(0, 0 - 1920, 1200) mDisplayRotation=ROTATION_90 mRotation=ROTATION_90}\n      overrideConfig={0.0 winConfig={ mDisplayRotation=undefined mRotation=undefined}\n    mRotation=1 mDeferredRotationPauseCount=0\n      mCurrentRotation=ROTATION_90\n";
+        assert_eq!(parse_screen_size(out), (1920, 1200));
     }
 }
