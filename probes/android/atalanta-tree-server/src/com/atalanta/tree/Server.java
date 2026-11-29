@@ -1075,7 +1075,35 @@ public final class Server {
 
     // ---- tree -------------------------------------------------------------
 
+    /**
+     * Chromium builds a WebView's accessibility tree only once something asks
+     * for it, so in an app that was running before the server connected the
+     * first read sees an empty WebView and the page appears a few hundred ms
+     * later (uiautomator dump does the same). A one-shot read (snapshot, init)
+     * then missed the whole page: wait once per WebView for its children.
+     */
     static synchronized String dump(boolean lite, boolean tags) throws InterruptedException {
+        emptyWebView = null;
+        String xml = tree(lite, tags);
+        AccessibilityNodeInfo web = emptyWebView;
+        if (lite || web == null || !webViewsWaited.add(TagReads.key(web.getWindowId(), web.hashCode()))) return xml;
+        long deadline = SystemClock.uptimeMillis() + WEBVIEW_WAIT_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            Thread.sleep(50);
+            if (web.refresh() && web.getChildCount() > 0) {
+                clearCacheNow();
+                return tree(lite, tags);
+            }
+        }
+        return xml;
+    }
+
+    private static final long WEBVIEW_WAIT_MS = 1500;
+    /** A WebView with no children met in the dump being built. */
+    private static AccessibilityNodeInfo emptyWebView;
+    private static final java.util.Set<Long> webViewsWaited = new java.util.HashSet<>();
+
+    private static String tree(boolean lite, boolean tags) throws InterruptedException {
         AccessibilityNodeInfo root = activeRoot();
         if (root == null) throw new IllegalStateException("no active window");
         StringBuilder sb = new StringBuilder(64 * 1024);
@@ -1465,6 +1493,7 @@ public final class Server {
         } else {
             children(sb, n, lite, depth + 1);
         }
+        if (n.getChildCount() == 0 && android.text.TextUtils.equals(n.getClassName(), "android.webkit.WebView")) emptyWebView = n;
         if (sb.length() == start + 1) {
             // No visible children: self-close, as uiautomator does.
             sb.setLength(start);

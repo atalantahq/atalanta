@@ -1502,6 +1502,24 @@ async fn a_value_an_api_returns_reaches_a_ui_step() {
 }
 
 #[tokio::test]
+async fn a_step_sees_the_device_it_runs_on() {
+    let driver = ScriptDriver::new(vec![node("row1", "sim-2", 0)]);
+    let mut config = config(2000);
+    config.captured_vars = [crate::env::DEVICE_ID_VAR.to_string()].into();
+    let mut ex = TestExecutor::new(&driver, config, "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(tap("${ATALANTA_DEVICE_ID}"))]),
+            "sim-2",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(driver.taps.lock().unwrap().as_slice(), ["sim-2"]);
+}
+
+#[tokio::test]
 async fn a_failed_api_check_is_a_test_failure_an_optional_step_forgives() {
     let api = json_api(r#"{"ready": false}"#);
     let driver = ScriptDriver::new(vec![node("ok", "OK", 0)]);
