@@ -430,6 +430,32 @@ impl WdaBootstrap {
         self.port
     }
 
+    /// The forward to the phone: through usbmuxd when it lists the phone,
+    /// otherwise through the CoreDevice tunnel of a Wi-Fi pairing (which
+    /// usbmuxd never sees), else usbmuxd's own "connect a cable" error.
+    async fn device_forward(&self, device_id: &str) -> Result<crate::usbmux::Forward> {
+        if crate::usbmux::connection(device_id).await.is_none() {
+            let tunnel = crate::devicectl::Devicectl::new()
+                .tunnel_address(device_id)
+                .await;
+            if let Some(ip) = tunnel {
+                info!("iPhone {device_id} is reached over its CoreDevice Wi-Fi tunnel");
+                return crate::usbmux::forward_tunnel(device_id, ip, self.port, DEVICE_WDA_PORT)
+                    .await;
+            }
+        }
+        crate::usbmux::forward(device_id, self.port, DEVICE_WDA_PORT).await
+    }
+
+    /// [`crate::usbmux::connection`], or Wi-Fi (`Some(false)`) for a
+    /// tunnel forward, so the Wi-Fi policy applies to it.
+    async fn link(&self, device_id: &str) -> Option<bool> {
+        if self.forward.as_ref().is_some_and(|f| f.is_tunnel()) {
+            return Some(false);
+        }
+        crate::usbmux::connection(device_id).await
+    }
+
     /// Whether the runner on a real device answers on its own port (the
     /// forward's listener accepts either way); `None` off a device.
     pub async fn probe(&self) -> Option<bool> {
@@ -521,15 +547,14 @@ impl WdaBootstrap {
     pub async fn ensure_running(&mut self, device_id: &str) -> Result<()> {
         self.load_session_token(device_id);
         if self.physical && self.forward.is_none() {
-            self.forward =
-                Some(crate::usbmux::forward(device_id, self.port, DEVICE_WDA_PORT).await?);
+            self.forward = Some(self.device_forward(device_id).await?);
         }
         if self.physical && self.is_running().await {
             // review-fixes #2: a runner kept from a cabled run
             // (`ATALANTA_KEEP_WDA`) may have started without a token; once
             // the phone is reachable only over Wi-Fi it must pass the same
             // policy as a fresh launch, and prove it checks the token.
-            let usb = crate::usbmux::connection(device_id).await;
+            let usb = self.link(device_id).await;
             self.check_reattach(device_id, usb, allow_wifi_runner(), atalanta_runner())
                 .await?;
             self.wda_ref = if atalanta_runner() {
@@ -952,7 +977,7 @@ impl WdaBootstrap {
             self.new_session_token(device_id)?;
         }
         let usb = if self.physical {
-            crate::usbmux::connection(device_id).await
+            self.link(device_id).await
         } else {
             None
         };

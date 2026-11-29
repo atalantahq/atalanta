@@ -1025,6 +1025,21 @@ impl WdaClient {
         Ok(HitTest::from_value(&reply.body["value"]))
     }
 
+    /// AtalantaRunner: turn the picker wheel nearest (`x`, `y`) to `value`
+    /// with XCTest's `adjust(toPickerWheelValue:)`; the wheel's value after.
+    pub async fn runner_picker_wheel(&self, x: f64, y: f64, value: &str) -> Result<String> {
+        let url = format!("{}/atalanta/pickerWheel", self.session_url()?);
+        let v = self
+            .call(
+                self.client
+                    .post(&url)
+                    .json(&json!({ "x": x, "y": y, "value": value })),
+                "picker wheel",
+            )
+            .await?;
+        Ok(v.as_str().unwrap_or_default().to_string())
+    }
+
     /// The status bar's height in points: WDA's `/wda/screen` (SpringBoard's
     /// status bar), else an estimate from the `screen` size. Cached for the
     /// session per screen size: a rotation changes it (review M2).

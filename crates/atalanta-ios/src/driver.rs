@@ -333,8 +333,56 @@ pub struct IosDriver {
     /// `ATALANTA_SYNC_PORT`: simulators share the Mac's loopback, so a
     /// single 19400 let one simulator's host talk to another's app.
     sync_ports: std::sync::Mutex<HashMap<String, u16>>,
+    /// Whether each simulator app links AtalantaSyncProbe, read from its
+    /// bundle at the install check.
+    probe_linked: std::sync::Mutex<HashMap<(String, String), bool>>,
+    /// Simulators whose running app doesn't link the probe: no probe port,
+    /// so the sync engine doesn't wait out its grace for one (2.5 s).
+    no_probe: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Simulators whose status bar is overridden (D-V4), cleared on cleanup.
     status_bar_frozen: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+/// Whether the app bundle at `bundle` links AtalantaSyncProbe: its
+/// framework is embedded, or the app's own binary (or the debug dylib Xcode
+/// splits it into) holds the `ATALANTA_SYNC_PORT` string the probe reads,
+/// as a static link leaves it. Other frameworks (Flutter's, React Native's:
+/// 100 MB and more) are not read. An unreadable bundle counts as linked, so
+/// nothing is skipped on a guess.
+fn links_sync_probe(bundle: &std::path::Path) -> bool {
+    use std::io::Read;
+    if bundle
+        .join("Frameworks/AtalantaSyncProbe.framework")
+        .exists()
+    {
+        return true;
+    }
+    let Ok(top) = std::fs::read_dir(bundle) else {
+        return true;
+    };
+    const MACHO: [[u8; 4]; 3] = [
+        [0xcf, 0xfa, 0xed, 0xfe],
+        [0xca, 0xfe, 0xba, 0xbe],
+        [0xce, 0xfa, 0xed, 0xfe],
+    ];
+    let needle = b"ATALANTA_SYNC_PORT";
+    for path in top.flatten().map(|e| e.path()).filter(|p| p.is_file()) {
+        let Ok(mut file) = std::fs::File::open(&path) else {
+            return true;
+        };
+        let mut magic = [0u8; 4];
+        if file.read_exact(&mut magic).is_err() || !MACHO.contains(&magic) {
+            continue;
+        }
+        let mut data = Vec::new();
+        if file.read_to_end(&mut data).is_err() {
+            return true;
+        }
+        if data.windows(needle.len()).any(|w| w == needle) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Simulator sync probe ports: [`SYNC_PORT_BASE`] plus a hash of the UDID
@@ -385,19 +433,41 @@ impl IosDriver {
     /// time (`/wda/pickerwheel/select`), reading its value after each,
     /// until it matches (iOSWorld, 2026-11-08: every alarm task stalled).
     async fn set_picker_wheel(&self, device_id: &str, element: &Element, text: &str) -> Result<()> {
-        // AtalantaRunner serves none of the routes below (`POST /elements`
-        // answers `[]`): say so, not "a picker wheel not found" while it is
-        // on screen (review 09 #6).
-        if self.fixed_url.is_none() && crate::wda_bootstrap::atalanta_runner() {
-            return Err(AtalantaError::Config(
-                "setting a picker wheel needs WebDriverAgent's picker-wheel routes, which \
-                 AtalantaRunner (ATALANTA_IOS_RUNNER=atalanta) does not serve: run this test \
-                 with the default WebDriverAgent runner, or tap the wheel's rows instead"
-                    .into(),
-            ));
-        }
         let target = text.to_string();
         let bounds = element.bounds;
+        // AtalantaRunner finds no elements (`POST /elements` answers `[]`):
+        // it turns the wheel at the element's centre itself.
+        if self.fixed_url.is_none() && crate::wda_bootstrap::atalanta_runner() {
+            return self
+                .act(device_id, |c| {
+                    let target = target.clone();
+                    async move {
+                        let (x, y) = bounds.center();
+                        let guard = c.wda.lock().await;
+                        // Turning a wheel already at `target` is a no-op, so
+                        // asking again also reads a wheel still turning.
+                        let mut now = String::new();
+                        for _ in 0..3 {
+                            now = guard
+                                .client()
+                                .runner_picker_wheel(f64::from(x), f64::from(y), &target)
+                                .await?;
+                            if !now.is_empty() {
+                                break;
+                            }
+                            tokio::time::sleep(PICKER_SETTLE).await;
+                        }
+                        if wheel_value_matches(&now, &target) {
+                            Ok(())
+                        } else {
+                            Err(AtalantaError::Config(format!(
+                                "the picker wheel stopped at \"{now}\", not \"{target}\""
+                            )))
+                        }
+                    }
+                })
+                .await;
+        }
         self.act(device_id, |c| {
             let target = target.clone();
             async move {
@@ -439,8 +509,18 @@ impl IosDriver {
                     return Ok(());
                 }
                 // WDA's own adjust when `text` is one of the wheel's values.
+                // The wheel reads as no value while it turns (an iOS 26
+                // SwiftUI wheel, ~0.5 s): stepping on from there moved it
+                // past a set that had worked.
                 let _ = wda.send_keys(&id, &target).await;
                 now = value(&id).await?;
+                for _ in 0..5 {
+                    if !now.is_empty() {
+                        break;
+                    }
+                    tokio::time::sleep(PICKER_SETTLE).await;
+                    now = value(&id).await?;
+                }
                 if wheel_value_matches(&now, &target) {
                     return Ok(());
                 }
@@ -521,6 +601,8 @@ impl IosDriver {
             wda_timeout: None,
             terminate_timeout: RUNNER_TERMINATE_TIMEOUT,
             sync_ports: std::sync::Mutex::new(HashMap::new()),
+            probe_linked: std::sync::Mutex::new(HashMap::new()),
+            no_probe: std::sync::Mutex::new(std::collections::HashSet::new()),
             status_bar_frozen: Default::default(),
         }
     }
@@ -1413,6 +1495,19 @@ impl IosDriver {
 
     /// Launch on a real device. There's no data container to wipe from the
     /// host, so `clearState` there needs a reinstall (`reset.appPath`).
+    /// After an install on `device_id`, what was read of its apps (whether
+    /// one is installed, whether it links the probe) may be stale.
+    fn forget_installs(&self, device_id: &str) {
+        self.installed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(d, _)| d != device_id);
+        self.probe_linked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(d, _), _| d != device_id);
+    }
+
     /// A simulator app that isn't installed is a config error naming it.
     /// WDA opens a session for it, and its launch route answers OK, so the
     /// missing app read as "crashed" (Clock on an iOS 26 simulator). Once
@@ -1433,7 +1528,15 @@ impl IosDriver {
             .get_app_container(device_id, app_id, "app")
             .await
         {
-            Ok(_) => {
+            Ok(path) => {
+                let bundle = std::path::PathBuf::from(path.trim());
+                let linked = tokio::task::spawn_blocking(move || links_sync_probe(&bundle))
+                    .await
+                    .unwrap_or(true);
+                self.probe_linked
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(key.clone(), linked);
                 self.installed
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
@@ -2098,6 +2201,7 @@ impl PlatformDriver for IosDriver {
         if is_physical(device_id) {
             return self.devicectl.install(device_id, app_path).await;
         }
+        self.forget_installs(device_id);
         self.simctl.install(device_id, app_path).await
     }
 
@@ -2108,6 +2212,7 @@ impl PlatformDriver for IosDriver {
         app_id: &str,
         hash: &str,
     ) -> Result<atalanta_common::InstallOutcome> {
+        self.forget_installs(device_id);
         crate::install::install_if_changed(
             &self.simctl,
             &self.devicectl,
@@ -2137,6 +2242,7 @@ impl PlatformDriver for IosDriver {
         }
         let _ = self.simctl.terminate(device_id, app_id).await;
         let _ = self.simctl.uninstall(device_id, app_id).await;
+        self.forget_installs(device_id);
         self.simctl.install(device_id, app).await?;
         Ok(ResetStrategy::Reinstall)
     }
@@ -2172,6 +2278,20 @@ impl PlatformDriver for IosDriver {
             return Ok(());
         }
         self.check_installed(device_id, app_id).await?;
+        let linked = self
+            .probe_linked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(device_id.to_string(), app_id.to_string()))
+            .copied();
+        {
+            let mut none = self.no_probe.lock().unwrap_or_else(|e| e.into_inner());
+            if linked == Some(false) {
+                none.insert(device_id.to_string());
+            } else {
+                none.remove(device_id);
+            }
+        }
         let conn = self.running(device_id).await?;
         // Always a cold start, as on Android and in Maestro: WDA's launch
         // only brings a running app to the front, so tests inherited the
@@ -2251,6 +2371,12 @@ impl PlatformDriver for IosDriver {
         }
     }
 
+    /// iOS 26 pushes and sheets animate ~0.6 s while XCTest already reports
+    /// the new screen; a tap 0.64 s after one was lost 2 runs in 5.
+    fn settle_hold_ms(&self, _device_id: &str) -> u64 {
+        700
+    }
+
     /// Whether the simulator app Atalanta launched has died since, and why.
     /// The process table is the signal: the app's `UIKitApplication:` job is
     /// gone although Atalanta didn't stop it (`stopApp` / a relaunch clear
@@ -2262,6 +2388,14 @@ impl PlatformDriver for IosDriver {
     /// `ATALANTA_SYNC_PORT`; `None` before Atalanta launched an app there
     /// (and on physical devices): the suite's `sync.nativePortIos`.
     fn sync_probe_port(&self, device_id: &str) -> Option<u16> {
+        if self
+            .no_probe
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(device_id)
+        {
+            return None;
+        }
         self.sync_ports
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -3543,6 +3677,48 @@ mod data_container_tests {
             "/x/Containers/Data/Application/",
         ] {
             assert!(!data_container_ok(bad), "{bad:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod probe_link_tests {
+    use super::links_sync_probe;
+
+    fn bundle(name: &str) -> std::path::PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("atalanta-probe-link-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn an_app_links_the_probe_only_when_its_binaries_say_so() {
+        let plain = bundle("plain");
+        std::fs::write(
+            plain.join("App"),
+            [&[0xcf, 0xfa, 0xed, 0xfe][..], b"no probe here"].concat(),
+        )
+        .unwrap();
+        std::fs::write(plain.join("notes.txt"), b"ATALANTA_SYNC_PORT").unwrap();
+        assert!(!links_sync_probe(&plain));
+
+        let stat = bundle("static");
+        std::fs::write(
+            stat.join("App"),
+            [&[0xcf, 0xfa, 0xed, 0xfe][..], b"..ATALANTA_SYNC_PORT.."].concat(),
+        )
+        .unwrap();
+        assert!(links_sync_probe(&stat));
+
+        let fw = bundle("framework");
+        std::fs::create_dir_all(fw.join("Frameworks/AtalantaSyncProbe.framework")).unwrap();
+        assert!(links_sync_probe(&fw));
+
+        assert!(links_sync_probe(&plain.join("missing")));
+        for d in [plain, stat, fw] {
+            let _ = std::fs::remove_dir_all(d);
         }
     }
 }
