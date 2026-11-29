@@ -160,6 +160,9 @@ impl PlatformDriver for RoutingDriver {
     async fn get_hierarchy_for_compare(&self, id: &str) -> Result<Element> {
         self.of(id)?.get_hierarchy_for_compare(id).await
     }
+    fn settle_hold_ms(&self, id: &str) -> u64 {
+        self.of(id).map(|d| d.settle_hold_ms(id)).unwrap_or(0)
+    }
     async fn settle_on_device(
         &self,
         id: &str,
@@ -193,9 +196,6 @@ impl PlatformDriver for RoutingDriver {
     }
     fn sync_probe_port(&self, id: &str) -> Option<u16> {
         self.of(id).ok()?.sync_probe_port(id)
-    }
-    fn settle_hold_ms(&self, id: &str) -> u64 {
-        self.of(id).map(|d| d.settle_hold_ms(id)).unwrap_or(0)
     }
     async fn app_liveness(&self, id: &str, app: &str) -> Liveness {
         match self.of(id) {

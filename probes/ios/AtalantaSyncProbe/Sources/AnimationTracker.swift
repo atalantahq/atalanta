@@ -69,9 +69,17 @@ final class AnimationTracker {
             let firstSeen = layerFirstSeen[layerId] ?? now
             let duration = now - firstSeen
 
+            // An animation kept after it ended (isRemovedOnCompletion false,
+            // as UIKit's iOS 26 navigation transitions leave them) is still
+            // listed but moves nothing: it held every step at the settle cap.
+            let layerNow = layer.convertTime(now, from: nil)
+            let live = keys.compactMap { layer.animation(forKey: $0) }.filter { anim in
+                Self.stillRunning(anim, at: layerNow)
+            }
+            if live.isEmpty { continue }
+
             // Check if ALL animations on this layer are repeating/infinite
-            let allRepeating = keys.allSatisfy { key in
-                guard let anim = layer.animation(forKey: key) else { return false }
+            let allRepeating = live.allSatisfy { anim in
                 return anim.repeatCount == .infinity
                     || anim.repeatCount > 100
                     || (anim.repeatCount > 0 && anim.repeatDuration > self.continuousAnimationGracePeriod)
@@ -96,6 +104,29 @@ final class AnimationTracker {
             for _ in 0..<(-delta) { stateTracker.decrementAnimation() }
         }
         lastAnimationCount = activeCount
+    }
+
+    static func stillRunning(_ anim: CAAnimation, at layerTime: CFTimeInterval) -> Bool {
+        // A duration that never ends can't be waited out: iOS 26's glass
+        // controls keep CAMatchMove/CAMatchPropertyAnimation (duration inf,
+        // no repeat) on their CASDFElementLayer for as long as they show,
+        // and every step after a navigation push waited out the settle cap.
+        if !anim.duration.isFinite {
+            return false
+        }
+        if anim.isRemovedOnCompletion || anim.beginTime == 0 || anim.duration <= 0 {
+            return true
+        }
+        var total = anim.repeatDuration > 0
+            ? anim.repeatDuration
+            : anim.duration * Double(max(anim.repeatCount, 1))
+        if anim.autoreverses {
+            total *= 2
+        }
+        if anim.speed == 0 {
+            return true
+        }
+        return !total.isFinite || layerTime < anim.beginTime + (total - anim.timeOffset) / Double(abs(anim.speed))
     }
 
     func trackLayer(_ layer: CALayer) {
