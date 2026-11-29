@@ -580,6 +580,11 @@ pub fn suite_schema() -> Value {
                                 "examples": atalanta_common::web_devices::LEGACY_NAMES.to_vec(),
                                 "description": "A mobile-web profile from Playwright's device list (any name, or \"<name> landscape\"): viewport, pixel ratio, user agent, mobile layout and touch (Chromium, not Safari)"
                             },
+                            "browser": {
+                                "enum": ["chromium", "chrome", "firefox"],
+                                "description": "chromium (default: Chrome over CDP) or firefox (WebDriver BiDi; no mocks, block, network wait, cross-origin frames, device profiles, --parallel or video yet)"
+                            },
+                            "firefoxPath": { "type": "string", "description": "The Firefox binary for browser: firefox (default: the usual install locations, or ATALANTA_FIREFOX_PATH)" },
                             "parallelMode": {
                                 "enum": ["contexts", "processes"],
                                 "description": "What each --parallel browser is: contexts (default: browser contexts in one Chrome, each with its own cookies, storage and mocks) or processes (a Chrome process each)"

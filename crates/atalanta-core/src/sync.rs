@@ -323,6 +323,8 @@ impl AdaptiveSyncEngine {
 
         let before = self.last_hash;
         let action_at = self.action_at.take();
+        let hold_until =
+            action_at.map(|a| a + Duration::from_millis(driver.settle_hold_ms(device_id)));
         // Without an action to react to, the screen only needs to be quiet.
         let mut reacted = action_at.is_none();
         let react_by = action_at.unwrap_or(start) + reaction;
@@ -376,7 +378,8 @@ impl AdaptiveSyncEngine {
                 reacted = true;
             }
             let quiet_for = now.saturating_duration_since(last_change);
-            if reacted && quiet_for >= quiet {
+            let held = !self.last_stats.reacted || hold_until.is_none_or(|h| now >= h);
+            if reacted && quiet_for >= quiet && held {
                 self.last_hash = hash;
                 self.last_spinners = spinners;
                 self.settled_hash = hash;
@@ -407,7 +410,9 @@ impl AdaptiveSyncEngine {
             }
             // Waiting for a reaction: sample, to see it early. Confirming
             // quiet: sleep exactly the quiet time still owed.
-            let nap = if reacted {
+            let nap = if reacted && quiet_for >= quiet {
+                hold_until.map_or(SAMPLE, |h| h.saturating_duration_since(now).max(SAMPLE))
+            } else if reacted {
                 (quiet - quiet_for).max(SAMPLE)
             } else {
                 SAMPLE
