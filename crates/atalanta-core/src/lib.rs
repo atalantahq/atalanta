@@ -24,6 +24,7 @@ pub mod selector;
 pub mod selector_lint;
 pub mod selector_wire;
 pub mod source_map;
+mod step_info;
 pub mod streaming;
 pub mod sync;
 pub mod trace;
@@ -44,6 +45,7 @@ pub use resolver::resolve_flows;
 pub use selector::SelectorEngine;
 pub use streaming::{parse_headers, ParserMode, TestHeader};
 pub use sync::{AdaptiveSyncEngine, SmartPollingSyncEngine};
+pub use step_info::step_label;
 pub use tree_diff::TreeDiff;
 pub use validator::{check_capabilities, validate_structure_at, validate_suite, validate_suite_at};
 
