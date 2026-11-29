@@ -129,6 +129,9 @@ fn host_config(suite: &TestSuite) -> Vec<String> {
         if web.chrome_path.is_some() {
             keys.push("web.chromePath");
         }
+        if web.firefox_path.is_some() {
+            keys.push("web.firefoxPath");
+        }
         if !web.extra_args.is_empty() {
             keys.push("web.extraArgs");
         }

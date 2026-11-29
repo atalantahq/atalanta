@@ -108,8 +108,8 @@ def ref_of(snapshot_text, needle):
     return None
 
 
-def android(dev):
-    lane, s = "android", "soak-a"
+def android(dev, n=0):
+    lane, s = ("android", "soak-a") if n == 0 else (f"android-{n + 1}", f"soak-a{n + 1}")
     tests = itertools.cycle(sorted(TESTS.glob("a-*/test.yaml")))
     for cycle in itertools.count():
         if STOP.is_set():
@@ -211,7 +211,7 @@ def summary():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=30)
-    ap.add_argument("--android", default="emulator-5554")
+    ap.add_argument("--android", default="emulator-5554", help="comma-separated serials, one lane each")
     ap.add_argument("--ios")
     ap.add_argument("--summary", action="store_true")
     a = ap.parse_args()
@@ -219,9 +219,9 @@ def main():
         summary()
         return
     OUT.mkdir(parents=True, exist_ok=True)
-    lanes = [threading.Thread(target=android, args=(a.android,)),
-             threading.Thread(target=android_b, args=(a.android,)),
-             threading.Thread(target=web)]
+    androids = a.android.split(",")
+    lanes = [threading.Thread(target=android, args=(d, n)) for n, d in enumerate(androids)]
+    lanes += [threading.Thread(target=android_b, args=(androids[0],)), threading.Thread(target=web)]
     if a.ios:
         lanes.append(threading.Thread(target=ios, args=(a.ios,)))
     for t in lanes:
