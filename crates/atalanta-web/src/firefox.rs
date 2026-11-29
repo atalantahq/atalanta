@@ -221,7 +221,10 @@ impl FirefoxDriver {
         let bidi = Bidi::connect(&format!("{ws}/session")).await?;
         let (confirm, _) = dialog_answer("confirm");
         let choice = |accept: bool| if accept { "accept" } else { "dismiss" };
-        bidi.send(
+        // Firefox answers only once its first window is up, which takes
+        // over 10s on a cold CI runner.
+        bidi.send_for(
+            START_TIMEOUT,
             "session.new",
             json!({ "capabilities": { "alwaysMatch": {
                 "unhandledPromptBehavior": {
