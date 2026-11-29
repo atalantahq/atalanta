@@ -76,11 +76,13 @@ do {
     check(r.idle && ms >= 30, "P5: steady idle answers only after 3 samples (\(Int(ms)) ms)")
 }
 do {
-    // Idle gaps of 25 ms between 25 ms of work: the old probe answered
-    // in the first gap; idle never holds for 3 samples 16 ms apart.
-    let t0 = Date()
+    // Work between idle samples: the old probe answered in the first gap.
+    // Alternating by sample, not by clock, so a loaded runner's late polls
+    // can't all land in gaps.
+    var sample = 0
     let r = IdleWait.wait(timeoutMs: 400, quietMs: nil) {
-        Int(Date().timeIntervalSince(t0) * 1000 / 25) % 2 == 0
+        sample += 1
+        return sample % 2 == 0
     }
     check(!r.idle, "P5: idle in 25 ms gaps between work is not idle")
 }
