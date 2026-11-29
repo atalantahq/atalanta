@@ -1,0 +1,69 @@
+# Checks the Atalanta Testbed iOS app instead of the OS Settings app.
+# Build: ./build.sh, then install the .app on the booted simulator (see README.md).
+appId: dev.atalanta.testbed
+
+config:
+  platform: ios
+
+tests:
+  - name: form_submit_shows_greeting
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Form" }
+      - inputText: { selector: { id: "name_field" }, text: "Ada" }
+      - tap: { id: "agree_toggle" }
+      - tap: { id: "submit_button" }
+      - assertText: { selector: { id: "greeting" }, expected: "Hello, Ada" }
+
+  - name: list_scroll_to_row_80_and_back
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.List" }
+      - scrollUntilVisible: { selector: { id: "row_80" }, maxScrolls: 20 }
+      - tap: { id: "row_80" }
+      - assertVisible: { text: "Detail 80" }
+      - pressKey: { key: back }
+      - assertVisible: { id: "row_80" }
+
+  - name: sheet_opens_and_closes
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Sheet" }
+      - tap: { id: "show_sheet" }
+      - assertVisible: { text: "Sheet content" }
+      - tap: { id: "close_sheet" }
+      - assertNotVisible: { text: "Sheet content" }
+
+  - name: alert_is_dismissed
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Sheet" }
+      - tap: { id: "show_alert" }
+      - assertVisible: { text: "Heads up" }
+      - tap: { text: "OK" }
+      - assertNotVisible: { text: "Heads up" }
+
+  - name: picker_wheel_selects_cherry
+    tags: [smoke, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Picker" }
+      # inputText on a picker wheel turns it to that value.
+      - inputText: { selector: { className: "XCUIElementTypePickerWheel" }, text: "Cherry" }
+      - assertText: { selector: { id: "picked" }, expected: "Picked: Cherry" }
+
+  - name: network_fetch_shows_status
+    tags: [smoke, testbed]
+    steps:
+      - launchApp:
+          clearState: true
+          arguments:
+            fetchURL: "https://example.com/?from=atalanta"
+      - tap: { id: "menu.Network" }
+      - assertVisible: { text: "url=https://example.com/?from=atalanta" }
+      - tap: { id: "fetch_button" }
+      - assertVisible: { text: "status=200" }

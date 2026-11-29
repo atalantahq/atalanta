@@ -1,0 +1,25 @@
+name: AtalantaTestbed
+options:
+  bundleIdPrefix: dev.atalanta
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  AtalantaSyncProbe:
+    path: ../../../probes/ios/AtalantaSyncProbe
+targets:
+  AtalantaTestbed:
+    type: application
+    platform: iOS
+    sources: Sources
+    dependencies:
+      - package: AtalantaSyncProbe
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Atalanta Testbed
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Atalanta Testbed needs your location to show the authorization status."
+        PRODUCT_BUNDLE_IDENTIFIER: dev.atalanta.testbed
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+        TARGETED_DEVICE_FAMILY: "1,2"

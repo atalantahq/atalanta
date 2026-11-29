@@ -1,0 +1,16 @@
+# Permissions: request ACCESS_FINE_LOCATION and observe the grant/deny result.
+appId: dev.atalanta.testbed
+
+config:
+  platform: android
+
+tests:
+  - name: location_permission_requested
+    steps:
+      - launchApp:
+          appId: dev.atalanta.testbed
+          clearState: true
+      - tap: { text: "Permissions" }
+      - tap: { id: ask_location }
+      # Atalanta answers the system dialog with its most permissive button.
+      - assertVisible: { text: "Location granted" }

@@ -1,0 +1,15 @@
+# Crashes the Atalanta Testbed iOS app on purpose.
+# Expected to fail: Atalanta reports that the app crashed.
+appId: dev.atalanta.testbed
+
+config:
+  platform: ios
+
+tests:
+  - name: crash_now_exits_nonzero
+    tags: [crash, testbed]
+    steps:
+      - launchApp: { clearState: true }
+      - tap: { id: "menu.Crash" }
+      - tap: { id: "crash_button" }
+      - assertVisible: { text: "should never appear" }
