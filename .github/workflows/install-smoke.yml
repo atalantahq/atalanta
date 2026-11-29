@@ -76,10 +76,6 @@ env:
     tests:
       - name: Serves the JSON file
         steps:
-          - name: Harden the runner
-            uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-            with:
-              egress-policy: audit
           - http:
               url: /health.json
               expect:
@@ -102,10 +98,6 @@ env:
                   "$.items[*].sku": { contains: B2 }
       - name: A missing file is a 404
         steps:
-          - name: Harden the runner
-            uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-            with:
-              egress-policy: audit
           - http:
               url: /missing.json
               expect: { status: 404 }
