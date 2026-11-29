@@ -36,14 +36,10 @@ pub fn enter_commands() -> Vec<String> {
 /// `sysui_tuner_demo_on` where that dump isn't there. Android 14's SystemUI
 /// enters demo mode but leaves `sysui_tuner_demo_on` at 0.
 pub const VERIFY: &str = "settings get global sysui_demo_allowed";
-<<<<<<< Updated upstream
-pub const VERIFY_ON: &str = "{ dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep -o 'isInDemoMode=[a-z]*' || settings get global sysui_tuner_demo_on; }";
-=======
 pub const VERIFY_ON: &str = "settings get global sysui_tuner_demo_on";
 /// SystemUI's own answer. On API 34 a broadcast `enter` puts the bar in demo
 /// mode but leaves `sysui_tuner_demo_on` at 0, so the freeze was undone.
 pub const VERIFY_DEMO: &str = "{ dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep -m1 -o 'isInDemoMode=[a-z]*' || echo isInDemoMode=unknown; }";
->>>>>>> Stashed changes
 
 /// What the read-back says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
