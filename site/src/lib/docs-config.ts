@@ -37,10 +37,11 @@ export const GROUPS: GroupDef[] = [
     { label: 'Changelog', slug: 'changelog', source: 'CHANGELOG.md' },
     { label: '0.2.0 changes', slug: 'changelog-0-2-0', source: 'docs/CHANGELOG-0.2.0.md', hidden: true },
     { label: 'Verification status', slug: 'status', source: 'docs/STATUS.md' },
+    { label: 'Roadmap', slug: 'roadmap', source: 'docs/ROADMAP.md', hidden: true },
     { label: 'Contributing', slug: 'contributing', source: 'CONTRIBUTING.md' },
     { label: 'Support', slug: 'support', source: 'SUPPORT.md' },
   ]},
 ];
 
 /** docs/*.md files that are deliberately not published. */
-export const IGNORED = ['docs/README.md', 'docs/ROADMAP.md'];
+export const IGNORED = ['docs/README.md'];
