@@ -197,9 +197,6 @@ impl PlatformDriver for RoutingDriver {
     fn sync_probe_port(&self, id: &str) -> Option<u16> {
         self.of(id).ok()?.sync_probe_port(id)
     }
-    fn settle_hold_ms(&self, id: &str) -> u64 {
-        self.of(id).map(|d| d.settle_hold_ms(id)).unwrap_or(0)
-    }
     async fn app_liveness(&self, id: &str, app: &str) -> Liveness {
         match self.of(id) {
             Ok(d) => d.app_liveness(id, app).await,
