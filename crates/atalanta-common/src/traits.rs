@@ -183,6 +183,12 @@ pub trait PlatformDriver: Send + Sync {
         None
     }
 
+    /// Extra hold time (ms) after settle before the next action. iOS animations
+    /// can still be running when XCTest reports the screen ready.
+    fn settle_hold_ms(&self, _device_id: &str) -> u64 {
+        0
+    }
+
     /// Whether `app_id` is alive and in front. Drivers that know the front
     /// app override this; the default only knows a crash ([`Self::crash_report`]).
     async fn app_liveness(&self, device_id: &str, app_id: &str) -> Liveness {
