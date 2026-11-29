@@ -17,7 +17,7 @@ Each feature has one of four states:
 | iOS simulators (iOS 26, Xcode 26) | Verified through WebDriverAgent and AtalantaRunner. Some recent changes are host tests only. |
 | Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox (`web.browser: firefox`, WebDriver BiDi) is new and run locally only; Safari is not supported. |
 | Android hardware | One tablet (Android 14): the Settings app and the trust gates. |
-| iPhone hardware | One iPhone 12 (iOS 26.5, wired): Settings, a test app and the trust gates. The Wi-Fi runner and AtalantaRunner have not been run on a phone. |
+| iPhone hardware | One iPhone 12 (iOS 26.5, wired): Settings, the test apps and the trust gates, with WebDriverAgent and AtalantaRunner. The Wi-Fi runner has not been run on a phone. |
 | API tests | Verified against local HTTP servers and a public server over TLS (macOS), and in CI on Linux over TLS to a server with a private CA and to a public one; expired and wrong-host certificates are refused. |
 | CI and releases | The GitHub Action runs on GitHub in `dogfood-action.yml` (headless Chrome, every pull request and nightly). The device workflows (`device-smoke.yml`, `flutter-bridge.yml`, `probes.yml`) have never run there. Release binaries, Homebrew, crates.io and npm are published (0.2.1). |
 | Device clouds | Not run. |
@@ -79,7 +79,7 @@ Each feature has one of four states:
 | WebDriverAgent driver | Verified; Hardware (iPhone 12) | — |
 | A WebView page that never finishes loading | Verified (iOS 26 simulator, `tests/apps/ios-testbed`, both runners) | A real iPhone |
 | App container lookups cached per install | Verified (iOS 26 simulator, 40 suite runs) | — |
-| AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included; 2026-11-29: permission prompts answered from a reset permission, iPhone 17 and 16e); built, signed and launched on an iPhone 12 over Wi-Fi | A full suite on a real iPhone (blocked on Enable UI Automation) |
+| AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included; 2026-11-29: permission prompts answered from a reset permission, iPhone 17 and 16e); built, signed and launched on an iPhone 12 over Wi-Fi; Hardware (iPhone 12, iOS 26.5, wired, 2026-11-29: Settings smoke, `tests/apps/ios-testbed` and the echo app 3/3, the location prompt answered) | — |
 | Real iPhones over USB | Hardware (iPhone 12) | — |
 | Real iPhones over Wi-Fi (`ios.allowWifiRunner`) | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
 | Typed text read back on real iPhones (the Xcode 27 text-entry regression) | Host tests against a fake WebDriverAgent that drops characters | A real iPhone on Xcode 27 |
