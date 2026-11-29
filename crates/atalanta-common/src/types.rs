@@ -936,6 +936,100 @@ impl std::fmt::Display for DeviceState {
     }
 }
 
+/// A web request answered without the network (`web.mocks`, `mockRequest`)
+/// or refused (`web.block`). `url` with a `*` is a glob over the whole
+/// URL (only `*` is a wildcard: `?` is the query string's, VEL-076);
+/// without one, a substring of it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MockRule {
+    pub url: String,
+    /// Only this method (`GET`, `POST`, …); any when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    /// Response status (default 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    /// A JSON body (sets `content-type: application/json`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub json: Option<serde_json::Value>,
+    /// A text body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// The body from a file (relative to the working directory).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub headers: std::collections::BTreeMap<String, String>,
+    /// Answer after this long (a slow backend).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_ms: Option<u64>,
+    /// Fail the request instead (as an ad blocker would).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
+    /// Answer only the first N matching requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub times: Option<u32>,
+}
+
+impl MockRule {
+    /// Whether this rule is for `method` `url`.
+    pub fn matches(&self, method: &str, url: &str) -> bool {
+        if let Some(m) = &self.method {
+            if !m.eq_ignore_ascii_case(method) {
+                return false;
+            }
+        }
+        // Only `*` makes a glob: a `?` is a URL's query string (VEL-076).
+        if self.url.contains('*') {
+            glob_match(&self.url, url)
+        } else {
+            url.contains(&self.url)
+        }
+    }
+}
+
+/// `*` (any run) wildcards over the whole text; every other character,
+/// `?` included, is literal (URLs are matched, and `?` starts a query).
+pub fn glob_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let (mut pi, mut ti) = (0, 0);
+    let (mut star, mut mark) = (None, 0);
+    while ti < t.len() {
+        if pi < p.len() && p[pi] != '*' && p[pi] == t[ti] {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ti;
+            pi += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            ti = mark;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// What `assertSystemState` reads from the device.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemState {
+    /// Some active media session is playing.
+    pub media_playing: bool,
+    /// Titles of the playing sessions.
+    pub media_titles: Vec<String>,
+    /// A call is ringing or in progress.
+    pub in_call: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1327,98 +1421,4 @@ mod tests {
         let back_y: LaunchArgs = serde_yaml::from_str(&y).unwrap();
         assert_eq!(args, back_y);
     }
-}
-
-/// A web request answered without the network (`web.mocks`, `mockRequest`)
-/// or refused (`web.block`). `url` with a `*` is a glob over the whole
-/// URL (only `*` is a wildcard: `?` is the query string's, VEL-076);
-/// without one, a substring of it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MockRule {
-    pub url: String,
-    /// Only this method (`GET`, `POST`, …); any when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>,
-    /// Response status (default 200).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<u16>,
-    /// A JSON body (sets `content-type: application/json`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub json: Option<serde_json::Value>,
-    /// A text body.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-    /// The body from a file (relative to the working directory).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file: Option<String>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub headers: std::collections::BTreeMap<String, String>,
-    /// Answer after this long (a slow backend).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delay_ms: Option<u64>,
-    /// Fail the request instead (as an ad blocker would).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub block: bool,
-    /// Answer only the first N matching requests.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub times: Option<u32>,
-}
-
-impl MockRule {
-    /// Whether this rule is for `method` `url`.
-    pub fn matches(&self, method: &str, url: &str) -> bool {
-        if let Some(m) = &self.method {
-            if !m.eq_ignore_ascii_case(method) {
-                return false;
-            }
-        }
-        // Only `*` makes a glob: a `?` is a URL's query string (VEL-076).
-        if self.url.contains('*') {
-            glob_match(&self.url, url)
-        } else {
-            url.contains(&self.url)
-        }
-    }
-}
-
-/// `*` (any run) wildcards over the whole text; every other character,
-/// `?` included, is literal (URLs are matched, and `?` starts a query).
-pub fn glob_match(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    let (mut pi, mut ti) = (0, 0);
-    let (mut star, mut mark) = (None, 0);
-    while ti < t.len() {
-        if pi < p.len() && p[pi] != '*' && p[pi] == t[ti] {
-            pi += 1;
-            ti += 1;
-        } else if pi < p.len() && p[pi] == '*' {
-            star = Some(pi);
-            mark = ti;
-            pi += 1;
-        } else if let Some(s) = star {
-            pi = s + 1;
-            mark += 1;
-            ti = mark;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == '*' {
-        pi += 1;
-    }
-    pi == p.len()
-}
-
-/// What `assertSystemState` reads from the device.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SystemState {
-    /// Some active media session is playing.
-    pub media_playing: bool,
-    /// Titles of the playing sessions.
-    pub media_titles: Vec<String>,
-    /// A call is ringing or in progress.
-    pub in_call: bool,
 }
