@@ -81,3 +81,9 @@
   .article { padding-top: 24px; }
   .pager { grid-template-columns: 1fr; }
 }
+
+.prose .paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.prose a.path { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--band); color: var(--text); text-decoration: none; transition: border-color .15s; }
+.prose a.path:hover { border-color: color-mix(in srgb, var(--brand) 50%, var(--border)); }
+.prose a.path span { color: var(--muted); font-size: 14px; }
+@media (max-width: 760px) { .prose .paths { grid-template-columns: minmax(0, 1fr); } }

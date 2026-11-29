@@ -1,11 +1,13 @@
 ---
 import Logo from './Logo.astro';
 import { url } from '../lib/url';
-import { VERSION, RELEASE_STATE, REPO_URL } from '../lib/site';
+import { VERSION, RELEASE_STATE, REPO_URL, ASK_AI_URL } from '../lib/site';
 const { docs = false } = Astro.props;
 const links = [
-  ['Docs', '/docs/'], ['Playground', '/playground/'], ['DSL', '/docs/dsl/'], ['CLI', '/docs/cli/'], ['Agents', '/docs/agents/'], ['Status', '/docs/status/'],
+  ['Docs', '/docs/'], ['DSL', '/docs/dsl/'], ['CLI', '/docs/cli/'], ['Agents', '/docs/agents/'], ['Ask AI', ASK_AI_URL]
 ];
+const SPARK = '<svg class="ask-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2z"/><path d="M19 14l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14z"/></svg>';
+const href = (h: string) => (h.startsWith('https:') ? h : url(h));
 const path = Astro.url.pathname;
 const cur = (h: string) => (url(h) === path ? 'page' : undefined);
 ---
@@ -14,12 +16,11 @@ const cur = (h: string) => (url(h) === path ? 'page' : undefined);
     <a class="brand" href={url('/')} aria-label="Atalanta home"><Logo />Atalanta</a>
     <span class="badge">v{VERSION} · {RELEASE_STATE}</span>
     <nav class="nav-links" aria-label="Primary">
-      {links.map(([l, h]) => <a href={url(h)} aria-current={cur(h)}>{l}</a>)}
+      {links.map(([l, h]) => <a href={href(h)} aria-current={cur(h)}>{h === ASK_AI_URL && <Fragment set:html={SPARK} />}{l}</a>)}
     </nav>
     <div class="nav-right">
-      <button class="search-btn" type="button" data-search-open aria-haspopup="dialog">
+      <button class="search-btn" type="button" data-search-open aria-label="Search the docs" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <span class="sr-only">Search the docs</span>
         <kbd class="label" data-mod>⌘K</kbd>
       </button>
       <button class="icon-btn theme-btn" type="button" data-theme-toggle aria-label="Toggle light and dark theme">
@@ -36,7 +37,7 @@ const cur = (h: string) => (url(h) === path ? 'page' : undefined);
   </div>
   {!docs && (
     <nav class="menu-panel" aria-label="Mobile">
-      {links.map(([l, h]) => <a href={url(h)}>{l}</a>)}
+      {links.map(([l, h]) => <a href={href(h)}>{h === ASK_AI_URL && <Fragment set:html={SPARK} />}{l}</a>)}
     </nav>
   )}
 </header>
