@@ -581,11 +581,9 @@ impl PlatformDriver for ScriptDriver {
         ))
     }
     async fn tap(&self, _: &str, el: &Element) -> Result<()> {
-        if self
-            .barred_taps
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-            .is_ok()
-        {
+        let barred = self.barred_taps.load(Ordering::SeqCst);
+        if barred > 0 {
+            self.barred_taps.store(barred - 1, Ordering::SeqCst);
             return Err(AtalantaError::AssertionFailed {
                 expected: "reachable".into(),
                 actual: "covered by the toolbar; scroll it into view first".into(),

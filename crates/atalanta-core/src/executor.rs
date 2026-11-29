@@ -942,17 +942,17 @@ impl<'a> TestExecutor<'a> {
                         test_error = result.error_message.clone();
                         step_results.push(result);
                         // Mark remaining steps as skipped
-                        for j in (i + 1)..test.steps.len() {
+                        for (j, rest) in test.steps.iter().enumerate().skip(i + 1) {
                             step_results.push(StepResult {
                                 step_index: j,
-                                action_name: action_name(&test.steps[j].action),
+                                action_name: action_name(&rest.action),
                                 status: StepStatus::Skipped,
                                 duration: Duration::ZERO,
                                 screenshot: None,
                                 error_message: None,
                                 resource_delta: None,
                                 settle_ms: None,
-                                source: test.steps[j].source.clone(),
+                                source: rest.source.clone(),
                             });
                         }
                         break;
@@ -988,17 +988,17 @@ impl<'a> TestExecutor<'a> {
                     step_results.push(failed);
 
                     // Mark remaining steps as skipped
-                    for j in (i + 1)..test.steps.len() {
+                    for (j, rest) in test.steps.iter().enumerate().skip(i + 1) {
                         step_results.push(StepResult {
                             step_index: j,
-                            action_name: action_name(&test.steps[j].action),
+                            action_name: action_name(&rest.action),
                             status: StepStatus::Skipped,
                             duration: Duration::ZERO,
                             screenshot: None,
                             error_message: None,
                             resource_delta: None,
                             settle_ms: None,
-                            source: test.steps[j].source.clone(),
+                            source: rest.source.clone(),
                         });
                     }
                     break;

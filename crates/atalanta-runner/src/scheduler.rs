@@ -66,11 +66,7 @@ fn glob_match(pattern: &str, value: &str) -> bool {
     }
 
     // If the pattern doesn't end with '*', the value must end at exactly pos.
-    if !pattern.ends_with('*') && pos != value.len() {
-        return false;
-    }
-
-    true
+    pattern.ends_with('*') || pos == value.len()
 }
 
 /// Add every test that a selected test depends on (transitively), so a tag or
@@ -1133,14 +1129,14 @@ mod tests {
             ..Default::default()
         };
         let owner = shard_plan(&all, &full);
-        for k in 0..2 {
+        for (k, shard) in owner.shards.iter().enumerate() {
             let cfg = atalanta_common::RuntimeConfig {
                 shard_index: Some(k),
                 post_shard: Some(Arc::new(failed.clone())),
                 ..full.clone()
             };
             let mine = owned_names(&plan_tests(&all, &cfg, &TestHistory::default()));
-            let expect: Vec<String> = owner.shards[k]
+            let expect: Vec<String> = shard
                 .iter()
                 .filter(|t| failed.contains(*t))
                 .cloned()
