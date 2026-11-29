@@ -545,7 +545,7 @@ A selector is a map. `css` or `xpath` (web only) stand alone; otherwise at least
 - `mocks` (list of map: `block`?, `body`?, `delayMs`?, `file`?, `headers`?, `json`?, `method`?, `status`?, `times`?, `url`)
 - `parallelMode` (one of `contexts`, `processes`) - What each --parallel browser is: contexts (default: browser contexts in one Chrome, each with its own cookies, storage and mocks) or processes (a Chrome process each)
 - `settle` (map: `capMs`?, `quietMs`?, `reactionMs`?) - Web-only settle timings; they win over sync.* on the web (defaults: 30 ms reaction, sync.quietMs, 1 s cap)
-- Also read: `startUrl`, `width`, `height`, `chromePath`, `headless`, `extraArgs`.
+- Also read: `startUrl`, `width`, `height`, `chromePath`, `browser`, `firefoxPath`, `headless`, `extraArgs`.
 
 ## Settings
 
