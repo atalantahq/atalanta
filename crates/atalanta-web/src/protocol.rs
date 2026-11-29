@@ -14,12 +14,10 @@
 //! (request tracking, mocks) and navigation stay CDP-specific in
 //! `driver.rs` and `network.rs`.
 //!
-//! A WebDriver BiDi implementation (Firefox, Safari through safaridriver)
-//! would run the same library with `script.callFunction` in a sandbox
-//! realm, and send input with `input.performActions`. It is not written:
-//! neither Firefox nor a usable safaridriver is available here to test
-//! one against (safaridriver needs "Allow Remote Automation" switched on).
-//! The driver logic's own tests run against a fake implementation
+//! The WebDriver BiDi implementation (Firefox) is [`crate::bidi::BidiPage`]:
+//! the same library through `script.callFunction` in a sandbox realm, input
+//! through `input.performActions`. It has no cross-origin frames yet. The
+//! driver logic's own tests also run against a fake implementation
 //! (`driver.rs`, `fake_protocol` tests), with no browser at all.
 
 use std::time::Duration;

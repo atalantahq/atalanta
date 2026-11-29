@@ -389,13 +389,16 @@ impl WebDriver {
         debug!("navigation wait gave up after {limit:?}");
     }
 
-    async fn fetch_hierarchy(page: &dyn BrowserProtocol) -> Result<Element> {
+    pub(crate) async fn fetch_hierarchy(page: &dyn BrowserProtocol) -> Result<Element> {
         Self::fetch_hierarchy_with(page, WALK_TEXT_LIMIT).await
     }
 
     /// The element tree with each node's text cut to `limit` characters
     /// (0: whole).
-    async fn fetch_hierarchy_with(page: &dyn BrowserProtocol, limit: usize) -> Result<Element> {
+    pub(crate) async fn fetch_hierarchy_with(
+        page: &dyn BrowserProtocol,
+        limit: usize,
+    ) -> Result<Element> {
         let list = page.call("walk", vec![limit.into()]).await?;
         list.as_array()
             .and_then(|l| tree_from_list(l))
@@ -450,7 +453,7 @@ impl WebDriver {
     }
 
     /// Every element `query` matches, captured.
-    async fn capture_all(
+    pub(crate) async fn capture_all(
         page: &dyn BrowserProtocol,
         query: serde_json::Value,
         selector: &Selector,
@@ -572,7 +575,7 @@ impl WebDriver {
     }
 
     /// Every element `selector` (one with a relation in it) matches.
-    async fn resolve_on_tree(
+    pub(crate) async fn resolve_on_tree(
         page: &dyn BrowserProtocol,
         selector: &Selector,
     ) -> Result<Vec<Element>> {
@@ -632,7 +635,7 @@ impl WebDriver {
     /// Resolve a selector to an Element in one call into the page (a
     /// relation also reads the tree, see [`Self::ids_for`]).
     /// With the number of matches on screen (R5).
-    async fn resolve_element(
+    pub(crate) async fn resolve_element(
         page: &dyn BrowserProtocol,
         selector: &Selector,
     ) -> Result<(Element, Option<usize>)> {
@@ -741,7 +744,7 @@ impl WebDriver {
     /// frame, and a click something on the top page took never reaches it:
     /// a click the frame didn't see is blocked too (review-i2 M1).
     /// Returns where it clicked.
-    async fn pointer_action(
+    pub(crate) async fn pointer_action(
         page: &dyn BrowserProtocol,
         element: &Element,
         kind: Pointer,
@@ -813,7 +816,7 @@ impl WebDriver {
     /// `inputText`: a `<select>` chooses an option; anything else is
     /// focused by an actionability-gated click, the caret goes to the end,
     /// the focus is checked (D-5) and the text inserted in one go.
-    async fn type_into(
+    pub(crate) async fn type_into(
         page: &dyn BrowserProtocol,
         device_id: &str,
         element: &Element,
@@ -1046,7 +1049,7 @@ impl WebDriver {
     /// The element's live `{visible, text}`, `None` once it left the page.
     /// The captured element is a snapshot; reading it back served a
     /// vanished or changed element as still there (VEL-057).
-    async fn live_state(
+    pub(crate) async fn live_state(
         page: &dyn BrowserProtocol,
         element: &Element,
     ) -> Result<Option<serde_json::Value>> {
@@ -2284,7 +2287,7 @@ impl atalanta_common::PlatformDriver for WebDriver {
 /// for; `accept` lets a suite test a confirm-guarded delete (review 10
 /// #9). `web.promptText` (`ATALANTA_WEB_PROMPT_TEXT`) is what an accepted
 /// prompt returns.
-fn dialog_answer(kind: &str) -> (bool, Option<String>) {
+pub(crate) fn dialog_answer(kind: &str) -> (bool, Option<String>) {
     match kind {
         "confirm" | "prompt" => {
             let accept = matches!(
@@ -2530,7 +2533,7 @@ async fn nav_eval(page: &Page, js: &str) -> Result<()> {
 
 /// The finger's stroke for a `swipe` in `finger`'s direction on a touch
 /// profile: through the viewport's centre, 40% of the viewport long.
-fn touch_stroke(width: u32, height: u32, finger: Direction) -> ((f64, f64), (f64, f64)) {
+pub(crate) fn touch_stroke(width: u32, height: u32, finger: Direction) -> ((f64, f64), (f64, f64)) {
     let (w, h) = (f64::from(width), f64::from(height));
     let (cx, cy) = (w / 2.0, h / 2.0);
     let (dx, dy) = (w * 0.2, h * 0.2);
@@ -2617,7 +2620,7 @@ fn act_mode_arg() -> &'static str {
 
 /// The error for an element the page refuses to act on (disabled,
 /// covered, gone): an assertion-class failure, not a missing element.
-fn not_actionable(element: &Element, reason: &str) -> AtalantaError {
+pub(crate) fn not_actionable(element: &Element, reason: &str) -> AtalantaError {
     AtalantaError::NotActionable {
         selector: format!("<{}>", element.element_type),
         reason: reason.to_string(),
@@ -2626,7 +2629,7 @@ fn not_actionable(element: &Element, reason: &str) -> AtalantaError {
 
 /// The kinds of pointer action [`WebDriver::pointer_action`] performs.
 #[derive(Clone, Copy)]
-enum Pointer {
+pub(crate) enum Pointer {
     Click,
     Double,
     Long(u64),
@@ -2663,12 +2666,12 @@ const FOCUS_SETTLE: Duration = Duration::from_millis(1500);
 const ACTIONABLE_WAIT: Duration = Duration::from_millis(1000);
 
 /// One `scroll` step of the wheel, in CSS px.
-const WHEEL_STEP: f64 = 400.0;
+pub(crate) const WHEEL_STEP: f64 = 400.0;
 /// A frame or two for the scroll to land before the next read.
-const WHEEL_SETTLE_MS: u64 = 50;
+pub(crate) const WHEEL_SETTLE_MS: u64 = 50;
 
 /// Upper bound on any single navigation wait, below the default step timeout.
-const NAV_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const NAV_TIMEOUT: Duration = Duration::from_secs(20);
 /// `health_check`'s round-trip limit: a healthy page answers in ms.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 /// Each of `close` and the wait for Chrome to exit, before `kill`.
@@ -2727,7 +2730,7 @@ fn new_profile_dir() -> std::io::Result<PathBuf> {
 
 /// True when `target` differs from `current` only in its fragment, so the
 /// browser changes it in place without loading a new document.
-fn same_document(current: &str, target: &str) -> bool {
+pub(crate) fn same_document(current: &str, target: &str) -> bool {
     let base = |u: &str| u.split('#').next().unwrap_or(u).to_string();
     target.contains('#') && !current.is_empty() && base(current) == base(target)
 }
