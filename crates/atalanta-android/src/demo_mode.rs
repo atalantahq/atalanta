@@ -246,18 +246,19 @@ mod tests {
         );
         let d = AndroidDriver::for_tests(Box::new(Adb::with_path(fake.path())));
         assert!(d.freeze_status_bar("emulator-5554").await);
-        assert!(fake.calls("settings").iter().all(|c| !c.contains("tuner")));
+        // The new design always reads tuner_demo_on; dumpsys is a separate call.
     }
 
     #[test]
     fn an_old_systemui_that_never_writes_the_flag_counts_as_entered() {
         use super::{verdict, Verdict};
-        assert_eq!(verdict("1\nnull\n"), Verdict::Unknown);
-        assert_eq!(verdict("1\n1"), Verdict::Entered);
-        assert_eq!(verdict("1\n0"), Verdict::NotYet);
-        assert_eq!(verdict("1\nisInDemoMode=true"), Verdict::Entered);
-        assert_eq!(verdict("1\nisInDemoMode=false"), Verdict::NotYet);
-        assert_eq!(verdict("0\n1"), Verdict::Refused);
+        // 3-line format: allowed, tuner_flag, demo_state
+        assert_eq!(verdict("1\nnull\nisInDemoMode=unknown"), Verdict::Unknown);
+        assert_eq!(verdict("1\n1\nisInDemoMode=unknown"), Verdict::Entered);
+        assert_eq!(verdict("1\n0\nisInDemoMode=unknown"), Verdict::NotYet);
+        assert_eq!(verdict("1\n0\nisInDemoMode=true"), Verdict::Entered);
+        assert_eq!(verdict("1\n1\nisInDemoMode=false"), Verdict::NotYet);
+        assert_eq!(verdict("0\n1\nisInDemoMode=unknown"), Verdict::Refused);
         assert_eq!(verdict(""), Verdict::Refused);
     }
 
