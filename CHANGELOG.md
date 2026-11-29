@@ -18,6 +18,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The suite JSON Schema declares draft-07 (it was 2020-12) and uses `definitions` instead of `$defs`, for editors and SchemaStore. The rules it checks are the same.
 - `atalanta-core`, `atalanta-common` and `atalanta-api` build for `wasm32-unknown-unknown` (parsing and validation only); a new unpublished crate, `atalanta-wasm`, wraps them for the browser. Native builds are unchanged.
 
+### Fixed
+
+- iOS: AtalantaRunner no longer denies permission prompts. XCTest answered a system alert in the way of a tap with "Don't Allow" before Atalanta's "Allow" landed; the runner now turns that off, as WebDriverAgent does. It also presses the volume buttons on a real iPhone.
+- Android: screen rotation is read from display 0, not the first display listed (which could be a virtual display on landscape tablets).
+- `--parallel -d` now accepts device names, not just UDIDs. Names are resolved to IDs before the run starts.
+- The Settings smoke test matches "plane mode" instead of "Airplane mode", so it passes on en-AU devices.
+
 ## [0.2.1] - 2026-11-25
 
 ### Fixed
