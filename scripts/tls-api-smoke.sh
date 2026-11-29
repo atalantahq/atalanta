@@ -29,6 +29,7 @@ if [[ ! -x "$ATALANTA" && ! -x "$(command -v atalanta 2>/dev/null)" ]]; then
 fi
 
 WORK="$(mktemp -d)"
+# shellcheck disable=SC2154  # rc is assigned inside the trap
 trap 'rc=$?; [[ -n "${SERVER_PID:-}" ]] && kill "$SERVER_PID" 2>/dev/null || true; rm -rf "$WORK"; exit $rc' EXIT
 
 mkdir -p "$WORK/ca"
