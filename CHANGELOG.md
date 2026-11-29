@@ -54,6 +54,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - iOS: Wi-Fi-paired iPhones, picker wheels, taps right after a push and the runner's scroll distance work again; permission prompts are answered in every iOS language; the sync probe no longer waits on iOS 26 glass animations that never end.
 - iOS: AtalantaRunner no longer denies permission prompts. XCTest answered a system alert in the way of a tap with "Don't Allow" before Atalanta's "Allow" landed; the runner now turns that off, as WebDriverAgent does. It also presses the volume buttons on a real iPhone.
 - iOS: on a real iPhone the typed text is read back and a dropped tail is typed once more, then the step fails; simulator app containers are cached until the next install.
+- Android: a rotated screen (a tablet in landscape) is no longer read as unrotated while a run records video. The rotation came from the recorder's own virtual display, which `dumpsys` lists first, so taps past the narrow side were refused as off screen and scrolls missed.
+- `--parallel --device a,b` takes device names as well as ids, as a single `--device` does.
 - Android: a crashed task is gone before the next launch, and SystemUI is asked for demo mode.
 - Android: the first read of a WebView waits once for its page.
 - Web: a click that lands before a cross-origin frame has painted is retried; `inputText` no longer types into nothing on a slow machine.
