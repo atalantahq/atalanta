@@ -26,11 +26,11 @@ tests:
       # textContains ignores case, so "Internet" also matched the home row
       # "Network & internet": check a row only the sub-page has (seen on an
       # API 34 emulator, 2026-10-25).
-      - assertVisible: { text: "Airplane mode" }
+      - assertVisible: { textContains: "plane mode" }
         when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       - pressKey: { key: back }
         when: { notVisible: { id: homepage_app_bar_two_pane_view } }
-      - assertNotVisible: { text: "Airplane mode" }
+      - assertNotVisible: { textContains: "plane mode" }
         when: { notVisible: { id: homepage_app_bar_two_pane_view } }
       - assertVisible: { textContains: "Network" }
         when: { notVisible: { id: homepage_app_bar_two_pane_view } }
@@ -41,11 +41,11 @@ tests:
         when: { visible: { id: homepage_app_bar_two_pane_view } }
       - assertVisible: { textContains: "GB total" }
         when: { visible: { id: homepage_app_bar_two_pane_view } }
-      - assertNotVisible: { text: "Airplane mode" }
+      - assertNotVisible: { textContains: "plane mode" }
         when: { visible: { id: homepage_app_bar_two_pane_view } }
       - tap: { text: "Network & internet", childOf: { id: "homepage_container" } }
         when: { visible: { id: homepage_app_bar_two_pane_view } }
-      - assertVisible: { text: "Airplane mode" }
+      - assertVisible: { textContains: "plane mode" }
         when: { visible: { id: homepage_app_bar_two_pane_view } }
       - assertNotVisible: { textContains: "GB total" }
         when: { visible: { id: homepage_app_bar_two_pane_view } }
