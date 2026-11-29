@@ -24,6 +24,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Android: screen rotation is read from display 0, not the first display listed (which could be a virtual display on landscape tablets).
 - `--parallel -d` now accepts device names, not just UDIDs. Names are resolved to IDs before the run starts.
 - The Settings smoke test matches "plane mode" instead of "Airplane mode", so it passes on en-AU devices.
+- `atalanta explore` on the web writes `config: { platform: web }` into the test, which otherwise ran on a booted device under `atalanta run`.
+- Android testbed builds are signed with one keystore under `~/.atalanta`, created on the first build, so `adb install -r` works over an earlier build.
+- Parallel: an emulator that dies mid-run is retired and its tests move to another device now instead of waiting for the dead device's deadline.
 
 ## [0.2.1] - 2026-11-25
 

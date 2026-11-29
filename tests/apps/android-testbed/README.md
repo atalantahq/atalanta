@@ -22,7 +22,11 @@ smoke/feature suites instead of the OS Settings app. Built without Gradle using
 
 ```
 ./build.sh   # -> build/atalanta-testbed.apk
+TARGET_SDK=36 ./build.sh   # -> build/atalanta-testbed-target36.apk
 ```
+
+Builds are signed with `~/.atalanta/testbed-debug.keystore`, created on the first build, so
+`adb install -r` works over an earlier build.
 
 `PLATFORM` and `BUILD_TOOLS` are overridable; defaults come from
 `probes/android/atalanta-tree-server/toolchain.env`.

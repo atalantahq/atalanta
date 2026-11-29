@@ -154,3 +154,51 @@ async fn a_container_clicked_beside_its_frame_does_not_take_the_frames_focus() {
     assert_eq!(d.get_element_text("web", &field).await.unwrap(), "4242");
     d.cleanup().await;
 }
+
+/// A card frame found but not painted yet (its stylesheet is slow, as
+/// any frame is on a loaded machine): the browser can't hit-test it and
+/// gives the click to the page's <iframe>, and text typed after it goes
+/// nowhere. `inputText` fails on such a click instead of passing with the
+/// text lost, and works once the frame is up.
+#[tokio::test]
+async fn a_click_on_a_card_frame_not_painted_yet_is_not_typed_into_nothing() {
+    require_chrome!();
+    let card = r#"<!doctype html><html><head><link rel="stylesheet" href="/slow.css"></head>
+<body style="margin:0"><input id="n" style="width:300px;height:60px"></body></html>"#;
+    // `/slow…` answers after 3 s.
+    let inner = serve(&[("/card.html", card), ("/slow.css", "body{}")]);
+    let port = inner.rsplit(':').next().unwrap();
+    // Added after the page's load, so the launch doesn't wait for it.
+    let page = format!(
+        "<!doctype html><html><body style=\"margin:0\">\
+         <div id=\"card-element\" style=\"width:320px;height:80px;padding:4px\"></div>\
+         <script>addEventListener('load', () => {{ const f = document.createElement('iframe'); \
+         f.src = 'http://localhost:{port}/card.html'; f.style.cssText = 'width:320px;height:80px;border:0'; \
+         document.getElementById('card-element').appendChild(f); }});</script></body></html>"
+    );
+    let outer = serve(&[("/p.html", page.as_str())]);
+    let d = driver(vec![]).await;
+    d.launch_app("web", &format!("{outer}/p.html"), false)
+        .await
+        .unwrap();
+    assert!(
+        common::wait_found(&d, "#n").await,
+        "the card frame never loaded"
+    );
+    let card = find(&d, "#card-element").await;
+    let field = find(&d, "#n").await;
+    // On a loaded machine the frame may be up by the time of the click.
+    if let Err(err) = d.input_text("web", &card, "4242").await {
+        assert!(err.to_string().contains("never reached the frame"), "{err}");
+        assert_eq!(d.get_element_text("web", &field).await.unwrap(), "");
+        assert!(
+            common::eventually_for(std::time::Duration::from_secs(15), || async {
+                d.input_text("web", &card, "4242").await.is_ok()
+            })
+            .await,
+            "the frame never took the click"
+        );
+    }
+    assert_eq!(d.get_element_text("web", &field).await.unwrap(), "4242");
+    d.cleanup().await;
+}

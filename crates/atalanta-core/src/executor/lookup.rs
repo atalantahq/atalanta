@@ -549,6 +549,22 @@ impl<'a> TestExecutor<'a> {
             })
     }
 
+    /// The labels on screen, to tell whether a scroll moved anything.
+    pub(super) async fn view_texts(&self, device_id: &str) -> Option<Vec<String>> {
+        fn walk(e: &Element, out: &mut Vec<String>) {
+            out.extend(e.text.iter().chain(e.label.iter()).cloned());
+            e.children.iter().for_each(|c| walk(c, out));
+        }
+        let tree = self
+            .driver
+            .get_hierarchy_for_compare(device_id)
+            .await
+            .ok()?;
+        let mut out = Vec::new();
+        walk(&tree, &mut out);
+        Some(out)
+    }
+
     /// The screen area available for a scroll gesture when a soft keyboard is
     /// up: the whole screen, clipped at the keyboard's top edge. A drag that
     /// started in the middle of the screen lands on the keyboard and nothing
