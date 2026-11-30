@@ -8,13 +8,13 @@ Crates whose choice includes a copyleft option Atalanta does not take: `r-efi 5.
 
 Crates under a copyleft licence only (used unmodified as libraries): `colored 3.1.1` (`MPL-2.0`).
 
-Crates listed: 362 (excluding the 17 workspace crates).
+Crates listed: 361 (excluding the 17 workspace crates).
 
 ## Count by license expression
 
 | License expression | Crates |
 | --- | ---: |
-| `MIT OR Apache-2.0` | 192 |
+| `MIT OR Apache-2.0` | 191 |
 | `MIT` | 64 |
 | `Apache-2.0 OR MIT` | 18 |
 | `Unicode-3.0` | 18 |
