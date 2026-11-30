@@ -1502,6 +1502,24 @@ async fn a_value_an_api_returns_reaches_a_ui_step() {
 }
 
 #[tokio::test]
+async fn a_step_sees_the_device_it_runs_on() {
+    let driver = ScriptDriver::new(vec![node("row1", "sim-2", 0)]);
+    let mut config = config(2000);
+    config.captured_vars = [crate::env::DEVICE_ID_VAR.to_string()].into();
+    let mut ex = TestExecutor::new(&driver, config, "app");
+    let r = ex
+        .execute_test(
+            &test_case(vec![step(tap("${ATALANTA_DEVICE_ID}"))]),
+            "sim-2",
+            "app",
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status, TestStatus::Passed, "{:?}", r.error_message);
+    assert_eq!(driver.taps.lock().unwrap().as_slice(), ["sim-2"]);
+}
+
+#[tokio::test]
 async fn a_failed_api_check_is_a_test_failure_an_optional_step_forgives() {
     let api = json_api(r#"{"ready": false}"#);
     let driver = ScriptDriver::new(vec![node("ok", "OK", 0)]);
@@ -1895,10 +1913,11 @@ async fn scroll_until_visible_settles_once() {
         let r = ex.execute_step(&step(scroll), "d", "app", 0).await.unwrap();
         assert_eq!(r.status, StepStatus::Passed, "{:?}", r.error_message);
         assert_eq!(driver.finds.load(Ordering::SeqCst), swipes + 1);
-        // The pre-action settle's two reads, plus one in-loop settle
-        // read per swipe; nothing after the loop.
+        // The pre-action settle's two reads, plus per swipe one in-loop
+        // settle read and one to see whether the swipe moved anything;
+        // nothing after the loop.
         let dumps = driver.dumps.load(Ordering::SeqCst);
-        assert_eq!(dumps, 2 + swipes, "swipes={swipes}");
+        assert_eq!(dumps, 2 + 2 * swipes, "swipes={swipes}");
         assert!(r.settle_ms.unwrap_or(0) < 200, "{:?}", r.settle_ms);
         if swipes > 0 {
             // (This fake's row lands after the loop's settle, so the
@@ -4026,6 +4045,27 @@ async fn scroll_until_visible_looks_after_its_last_scroll() {
     };
     let r = ex.execute_step(&step(scroll), "d", "app", 0).await.unwrap();
     assert_eq!(r.status, StepStatus::Passed, "{:?}", r.error_message);
+}
+
+#[tokio::test]
+async fn scroll_until_visible_turns_back_once_at_the_end_of_a_list() {
+    let driver = ScriptDriver::new(vec![node("top", "Header", 20)]);
+    let mut ex = TestExecutor::new(&driver, config(300), "app");
+    let scroll = Action::ScrollUntilVisible {
+        selector: Selector::Text("Row 9".into()),
+        direction: Direction::Down,
+        max_scrolls: 6,
+        within: None,
+    };
+    let r = ex.execute_step(&step(scroll), "d", "app", 0).await.unwrap();
+    assert_eq!(r.status, StepStatus::Failed);
+    let strokes = driver.strokes.lock().unwrap();
+    let reversed = |(a, b): &((i32, i32), (i32, i32))| b.1 > a.1;
+    assert_eq!(
+        strokes.iter().filter(|s| reversed(s)).count(),
+        1,
+        "{strokes:?}"
+    );
 }
 
 #[tokio::test]

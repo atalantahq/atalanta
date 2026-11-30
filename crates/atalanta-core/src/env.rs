@@ -5,6 +5,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use atalanta_common::{Action, AtalantaError, Result, Selector, TestSuite};
 
+/// The running test's device, as `exec` sees it in its environment. A
+/// `${ATALANTA_DEVICE_ID}` in a step is filled when the step runs, since a
+/// parallel run knows the device only then.
+pub const DEVICE_ID_VAR: &str = "ATALANTA_DEVICE_ID";
+
 /// Replace every `${VAR}`, `${VAR:-default}` and `${VAR:?message}` in
 /// `input`, in one pass. A value is inserted as is: it is never scanned for
 /// `${` again, so a literal `${` in a value, or a value naming another
@@ -426,6 +431,9 @@ pub fn flow_param_names(suite: &TestSuite) -> BTreeSet<String> {
 
 pub fn interpolate_suite(suite: &mut TestSuite, overrides: &HashMap<String, String>) -> Result<()> {
     let mut deferred = captured_names(suite);
+    if placeholders(suite).iter().any(|p| p.name == DEVICE_ID_VAR) {
+        deferred.insert(DEVICE_ID_VAR.to_string());
+    }
     // `runFlow: { flow, env }` parameter names stay `${NAME}` inside
     // `flows:` (the resolver fills them per call); tests are interpolated
     // as before, so a parameter never hides an environment variable there.
@@ -1112,6 +1120,24 @@ mod tests {
         assert_eq!(load("${NOPE_CAP:-${ORDER_ID}}"), "${ORDER_ID}");
         // A typo is still caught at load time.
         assert!(interpolate_except("${ORDR_ID}", &o, &d).is_err());
+    }
+
+    #[test]
+    fn the_device_id_is_left_for_the_run() {
+        let mut suite = crate::parse_suite_from_str(
+            "appId: app\ntests:\n  - name: t\n    steps:\n      - exec: { run: \"echo ${ATALANTA_DEVICE_ID}\" }\n",
+        )
+        .unwrap();
+        interpolate_suite(&mut suite, &HashMap::new()).unwrap();
+        assert!(suite.config.captured_vars.contains(DEVICE_ID_VAR));
+        let bound = bind_step(
+            &suite.tests[0].steps[0],
+            &[(DEVICE_ID_VAR.to_string(), "SIM-1".to_string())].into(),
+            &suite.config.captured_vars,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(format!("{:?}", bound.action).contains("SIM-1"));
     }
 
     #[test]

@@ -992,11 +992,13 @@ impl AndroidDriver {
             .await
     }
 
-    /// Where to touch `bounds` (A-7): its center, unless a keyboard, system
+    /// Where to touch `target` (A-7): its center, unless a keyboard, system
     /// window or overlay in front covers it — then the nearest uncovered
     /// point inside it. Fully covered is an error naming what covers it;
-    /// tapping anyway would press a key or the overlay.
-    async fn touch_point(&self, device_id: &str, bounds: &Rect) -> Result<(i32, i32)> {
+    /// tapping anyway would press a key or the overlay. The app's own action
+    /// bar drawn over edge-to-edge content counts as covered too.
+    async fn touch_point(&self, device_id: &str, target: &Element) -> Result<(i32, i32)> {
+        let bounds = target.bounds;
         let center = bounds.center();
         // A window that covers the target may be on its way out: a
         // permission dialog animating in still has the app's window over
@@ -1009,28 +1011,39 @@ impl AndroidDriver {
                 _ => None,
             }
         };
-        match wait_uncovered(read, bounds, COVER_SETTLE, COVER_POLL).await {
+        let bars = match self.get_cached_hierarchy(device_id).await {
+            Ok(tree) => action_bar_covers(&tree, target),
+            Err(_) => Vec::new(),
+        };
+        match wait_uncovered(read, &bounds, &bars, COVER_SETTLE, COVER_POLL).await {
             Uncovered::At(p) => Ok(p),
             Uncovered::Unknown => Ok(center),
-            Uncovered::Covered(cover) => {
-                // Only the keyboard is hidden with back; for another window
-                // the advice is to wait for it or close it.
-                let hint = if cover.kind == 2 {
-                    "hide it first, e.g. pressKey: back"
-                } else {
-                    "wait until it is gone (assertNotVisible on it) or close it first"
-                };
-                Err(AtalantaError::AssertionFailed {
+            Uncovered::Covered(cover) => match cover {
+                Cover::Window(w) => {
+                    // Only the keyboard is hidden with back; for another
+                    // window the advice is to wait for it or close it.
+                    let hint = if w.kind == 2 {
+                        "hide it first, e.g. pressKey: back"
+                    } else {
+                        "wait until it is gone (assertNotVisible on it) or close it first"
+                    };
+                    Err(AtalantaError::AssertionFailed {
+                        expected: format!("target at {bounds:?} reachable"),
+                        actual: format!("covered by the {} ({}); {hint}", w.kind_name(), w.package),
+                        selector: String::new(),
+                        screenshot: None,
+                    })
+                }
+                Cover::ActionBar => Err(AtalantaError::AssertionFailed {
                     expected: format!("target at {bounds:?} reachable"),
-                    actual: format!(
-                        "covered by the {} ({}); {hint}",
-                        cover.kind_name(),
-                        cover.package
-                    ),
+                    actual: "covered by the app's action bar; the app draws its content \
+                             under it (edge-to-edge, target SDK 35+) without applying \
+                             the window insets"
+                        .to_string(),
                     selector: String::new(),
                     screenshot: None,
-                })
-            }
+                }),
+            },
         }
     }
 
@@ -1076,20 +1089,30 @@ impl AndroidDriver {
     }
 }
 
+/// What covers a point: a window in front, or the app's own action bar
+/// drawn over edge-to-edge content.
+#[derive(Debug, Clone, PartialEq)]
+enum Cover {
+    Window(crate::tree_server::Window),
+    ActionBar,
+}
+
 /// What [`wait_uncovered`] found.
 #[derive(Debug, PartialEq)]
 enum Uncovered {
     At((i32, i32)),
-    Covered(crate::tree_server::Window),
+    Covered(Cover),
     /// No window list (an older tree server): tap the center as before.
     Unknown,
 }
 
 /// The first uncovered point of `bounds` in windows `read` returns, asking
-/// again every `poll` until `settle` has passed.
+/// again every `poll` until `settle` has passed. `bars` (the app's own action
+/// bar containers from the tree) cover points inside them too.
 async fn wait_uncovered<F, Fut>(
     read: F,
     bounds: &Rect,
+    bars: &[Rect],
     settle: Duration,
     poll: Duration,
 ) -> Uncovered
@@ -1102,7 +1125,7 @@ where
         let Some(windows) = read().await else {
             return Uncovered::Unknown;
         };
-        match uncovered_point(&windows, bounds) {
+        match uncovered_point(&windows, bounds, bars) {
             Ok(p) => return Uncovered::At(p),
             Err(cover) if Instant::now() + poll >= deadline => return Uncovered::Covered(cover),
             Err(_) => tokio::time::sleep(poll).await,
@@ -1121,12 +1144,15 @@ const COVER_POLL: Duration = Duration::from_millis(150);
 /// app's own windows don't (the target's dialog is one). Another app's
 /// window in front (a freeform or desktop-mode window, protocol 19 names
 /// the active one) does: the tap would go to that app (review 09 #12).
+/// A point inside any of `bars` (the app's action bar containers) counts as
+/// covered too, naming `Cover::ActionBar`.
 /// The points tried are the shared tap guard's
 /// ([`atalanta_common::tap_guard`]).
 fn uncovered_point(
     windows: &[crate::tree_server::Window],
     bounds: &Rect,
-) -> std::result::Result<(i32, i32), crate::tree_server::Window> {
+    bars: &[Rect],
+) -> std::result::Result<(i32, i32), Cover> {
     let contains = |r: &Rect, (x, y): (i32, i32)| {
         x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
     };
@@ -1148,18 +1174,22 @@ fn uncovered_point(
     // (2026-11-11, Finding A).
     let own =
         |w: &crate::tree_server::Window| (w.kind == 1 && !foreign(w)) || w.active == Some(true);
-    let cover = |p: (i32, i32)| {
-        windows
+    let covered = |p: (i32, i32)| -> Option<Cover> {
+        let blocker = windows
             .iter()
             .take_while(|w| !(own(w) && contains(&w.bounds, p)))
-            .find(|w| (w.kind != 1 || foreign(w)) && w.takes_touches() && contains(&w.bounds, p))
+            .find(|w| (w.kind != 1 || foreign(w)) && w.takes_touches() && contains(&w.bounds, p));
+        match blocker {
+            Some(w) => Some(Cover::Window(w.clone())),
+            None if bars.iter().any(|b| contains(b, p)) => Some(Cover::ActionBar),
+            None => None,
+        }
     };
     let center = bounds.center();
-    let Some(blocker) = cover(center) else {
+    let Some(blocker) = covered(center) else {
         return Ok(center);
     };
-    atalanta_common::tap_guard::free_point(bounds, &[], |p| cover(p).is_some())
-        .ok_or_else(|| blocker.clone())
+    atalanta_common::tap_guard::free_point(bounds, &[], |p| covered(p).is_some()).ok_or(blocker)
 }
 
 /// The package of the frontmost app window (windows are front first).
@@ -1182,6 +1212,41 @@ fn system_bar_rects(windows: &[crate::tree_server::Window]) -> Vec<Rect> {
             b.width > 0 && b.height > 0 && b.width.min(b.height) * 4 <= b.width.max(b.height)
         })
         .collect()
+}
+
+/// The bounds of every action bar container in `tree` whose `platform_id`
+/// ends with `:id/action_bar_container` (the framework's `android:id/...`
+/// and AppCompat's `<pkg>:id/...`), excluding any container whose subtree
+/// contains `target` (a menu item or the up button inside the bar stays
+/// tappable). Empty bounds are ignored.
+fn action_bar_covers(tree: &Element, target: &Element) -> Vec<Rect> {
+    let same = |e: &Element| {
+        e.bounds == target.bounds
+            && e.platform_id == target.platform_id
+            && e.text == target.text
+            && e.label == target.label
+    };
+    let mut bars = Vec::new();
+    let mut stack: Vec<&Element> = vec![tree];
+    while let Some(node) = stack.pop() {
+        stack.extend(node.children.iter());
+        if node.bounds.is_empty() || !node.platform_id.ends_with(":id/action_bar_container") {
+            continue;
+        }
+        let mut sub: Vec<&Element> = vec![node];
+        let mut contains = false;
+        while let Some(n) = sub.pop() {
+            sub.extend(n.children.iter());
+            if same(n) {
+                contains = true;
+                break;
+            }
+        }
+        if !contains {
+            bars.push(node.bounds);
+        }
+    }
+    bars
 }
 
 #[async_trait::async_trait]
@@ -1853,17 +1918,17 @@ impl PlatformDriver for AndroidDriver {
     }
 
     async fn tap(&self, device_id: &str, element: &Element) -> Result<()> {
-        let at = self.touch_point(device_id, &element.bounds).await?;
+        let at = self.touch_point(device_id, element).await?;
         self.touch_at(device_id, at, Touch::Tap).await
     }
 
     async fn double_tap(&self, device_id: &str, element: &Element) -> Result<()> {
-        let at = self.touch_point(device_id, &element.bounds).await?;
+        let at = self.touch_point(device_id, element).await?;
         self.touch_at(device_id, at, Touch::DoubleTap).await
     }
 
     async fn long_press(&self, device_id: &str, element: &Element, duration_ms: u64) -> Result<()> {
-        let at = self.touch_point(device_id, &element.bounds).await?;
+        let at = self.touch_point(device_id, element).await?;
         self.touch_at(device_id, at, Touch::LongPress(duration_ms))
             .await
     }
@@ -1891,7 +1956,7 @@ impl PlatformDriver for AndroidDriver {
             } else {
                 None
             };
-            let (x, y) = self.touch_point(device_id, &element.bounds).await?;
+            let (x, y) = self.touch_point(device_id, element).await?;
             self.tap_point(device_id, x, y, 1).await?;
             if focus_check_enabled() {
                 self.verify_focus(device_id, element, before.as_ref())
@@ -1943,7 +2008,7 @@ impl PlatformDriver for AndroidDriver {
     }
 
     async fn clear_text(&self, device_id: &str, element: &Element) -> Result<()> {
-        let (x, y) = self.touch_point(device_id, &element.bounds).await?;
+        let (x, y) = self.touch_point(device_id, element).await?;
         self.invalidate_cache(device_id).await;
         self.tap_point(device_id, x, y, 1).await?;
         // One action empties the field (ACTION_SET_TEXT ""), not one DEL
@@ -2947,7 +3012,7 @@ fn keyguard_showing(dump: &str) -> bool {
 
 #[cfg(test)]
 mod launch_tests {
-    use super::parse_component;
+    use super::*;
 
     #[test]
     fn the_focus_check_gives_the_pid_only_with_the_app_in_front() {
@@ -3015,6 +3080,7 @@ mod launch_tests {
         let got = super::wait_uncovered(
             read,
             &under,
+            &[],
             Duration::from_millis(500),
             Duration::from_millis(10),
         )
@@ -3030,12 +3096,16 @@ mod launch_tests {
         let got = super::wait_uncovered(
             stays,
             &under,
+            &[],
             Duration::from_millis(200),
             Duration::from_millis(20),
         )
         .await;
         assert!(
-            matches!(got, super::Uncovered::Covered(ref w) if w.package == "com.other"),
+            matches!(
+                got,
+                super::Uncovered::Covered(super::Cover::Window(ref w)) if w.package == "com.other"
+            ),
             "{got:?}"
         );
         assert!(
@@ -3049,6 +3119,7 @@ mod launch_tests {
             super::wait_uncovered(
                 none,
                 &under,
+                &[],
                 Duration::from_millis(200),
                 Duration::from_millis(20)
             )
@@ -3074,9 +3145,12 @@ mod launch_tests {
             width: 400,
             height: 200,
         };
-        let cover = super::uncovered_point(&[other.clone(), app.clone()], &under).unwrap_err();
-        assert_eq!(cover.package, "com.other");
-        assert_eq!(cover.kind_name(), "app window");
+        let cover = super::uncovered_point(&[other.clone(), app.clone()], &under, &[]).unwrap_err();
+        let super::Cover::Window(w) = cover else {
+            panic!("expected Cover::Window, got {cover:?}")
+        };
+        assert_eq!(w.package, "com.other");
+        assert_eq!(w.kind_name(), "app window");
         // Partly under it: tapped on the free part.
         let half = atalanta_common::Rect {
             x: 100,
@@ -3084,17 +3158,17 @@ mod launch_tests {
             width: 400,
             height: 200,
         };
-        let (_, y) = super::uncovered_point(&[other.clone(), app.clone()], &half).unwrap();
+        let (_, y) = super::uncovered_point(&[other.clone(), app.clone()], &half, &[]).unwrap();
         assert!(y < 1000, "{y}");
         // The app's own popup window in front is part of the app.
         let mut popup = other.clone();
         popup.package = "com.app".into();
-        assert!(super::uncovered_point(&[popup, app.clone()], &under).is_ok());
+        assert!(super::uncovered_point(&[popup, app.clone()], &under, &[]).is_ok());
         // An older server names no active window: as before, app windows
         // never cover.
         other.active = None;
         app.active = None;
-        assert!(super::uncovered_point(&[other, app], &under).is_ok());
+        assert!(super::uncovered_point(&[other, app], &under, &[]).is_ok());
     }
 
     /// Finding A (2026-11-11): "Close app" in the framework's crash dialog
@@ -3117,14 +3191,17 @@ mod launch_tests {
             height: 126,
         };
         assert_eq!(
-            super::uncovered_point(&[dialog.clone(), app.clone()], &close).unwrap(),
+            super::uncovered_point(&[dialog.clone(), app.clone()], &close, &[]).unwrap(),
             (540, 1395)
         );
         // The same dialog over an app that is the active window covers.
         dialog.active = Some(false);
         app.active = Some(true);
-        let cover = super::uncovered_point(&[dialog, app], &close).unwrap_err();
-        assert_eq!(cover.package, "android");
+        let cover = super::uncovered_point(&[dialog, app], &close, &[]).unwrap_err();
+        let super::Cover::Window(w) = cover else {
+            panic!("expected Cover::Window, got {cover:?}")
+        };
+        assert_eq!(w.package, "android");
     }
 
     #[test]
@@ -3137,7 +3214,7 @@ mod launch_tests {
             width: 400,
             height: 200,
         };
-        let (_, y) = super::uncovered_point(&windows, &button).unwrap();
+        let (_, y) = super::uncovered_point(&windows, &button, &[]).unwrap();
         assert!(y < 1500, "tapped the uncovered top part, got y={y}");
         let hidden = atalanta_common::Rect {
             x: 100,
@@ -3145,15 +3222,21 @@ mod launch_tests {
             width: 400,
             height: 200,
         };
-        let cover = super::uncovered_point(&windows, &hidden).unwrap_err();
-        assert_eq!(cover.kind_name(), "keyboard");
+        let cover = super::uncovered_point(&windows, &hidden, &[]).unwrap_err();
+        let super::Cover::Window(w) = cover else {
+            panic!("expected Cover::Window, got {cover:?}")
+        };
+        assert_eq!(w.kind_name(), "keyboard");
         let free = atalanta_common::Rect {
             x: 100,
             y: 200,
             width: 400,
             height: 200,
         };
-        assert_eq!(super::uncovered_point(&windows, &free).unwrap(), (300, 300));
+        assert_eq!(
+            super::uncovered_point(&windows, &free, &[]).unwrap(),
+            (300, 300)
+        );
         // Review 09 #5: SystemUI's rounded-corner strip over the bottom
         // takes no touches, so a button under it is tapped at its centre.
         let mut decor = win(40, 3, 2280, 120);
@@ -3168,9 +3251,366 @@ mod launch_tests {
         };
         let app = win(1, 1, 0, 2400);
         assert_eq!(
-            super::uncovered_point(&[decor, untouchable, app], &bottom).unwrap(),
+            super::uncovered_point(&[decor, untouchable, app], &bottom, &[]).unwrap(),
             (300, 2340)
         );
+    }
+
+    /// Action bar covering an edge-to-edge app: the whole button sits under
+    /// the container, so the tap is refused.
+    #[test]
+    fn action_bar_covers_fully_under_bar_button() {
+        let button = Element {
+            platform_id: "com.app:id/submit".into(),
+            label: Some("Submit".into()),
+            text: Some("Submit".into()),
+            element_type: "android.widget.Button".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 40,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 168,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone(), button.clone()],
+            ..Default::default()
+        };
+        let bars = action_bar_covers(&tree, &button);
+        assert_eq!(bars.len(), 1);
+        let err = super::uncovered_point(&[], &button.bounds, &bars).unwrap_err();
+        assert_eq!(err, super::Cover::ActionBar);
+    }
+
+    /// Partly under the bar: the uncovered part is tapped.
+    #[test]
+    fn half_under_bar_button_tapped_in_free_part() {
+        let button = Element {
+            platform_id: "com.app:id/submit".into(),
+            label: Some("Submit".into()),
+            text: Some("Submit".into()),
+            element_type: "android.widget.Button".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 100,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 168,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone(), button.clone()],
+            ..Default::default()
+        };
+        let bars = action_bar_covers(&tree, &button);
+        assert_eq!(bars.len(), 1);
+        // The uncovered part is below the bar.
+        let (_, y) = super::uncovered_point(&[], &button.bounds, &bars).unwrap();
+        assert!(y >= 168, "tapped below the bar, got y={y}");
+    }
+
+    /// The container whose subtree holds the target does not cover it:
+    /// a menu item inside the bar stays tappable.
+    #[test]
+    fn bar_container_holding_the_target_does_not_cover_it() {
+        let item = Element {
+            platform_id: "com.app:id/menu_item".into(),
+            label: Some("Save".into()),
+            text: None,
+            element_type: "android.widget.TextView".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 40,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 168,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![item.clone()],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone()],
+            ..Default::default()
+        };
+        assert!(
+            action_bar_covers(&tree, &item).is_empty(),
+            "a node inside the bar container is not covered"
+        );
+        // A second bar sibling still counts.
+        let mut with_sibling = tree.clone();
+        with_sibling.children.push(Element {
+            platform_id: "android:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 168,
+                width: 1080,
+                height: 48,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        });
+        let bars = action_bar_covers(&with_sibling, &item);
+        assert_eq!(bars.len(), 1);
+    }
+
+    /// App package id (`com.app:id/action_bar_container`, AppCompat style)
+    /// counts the same as the framework's `android:id/...`.
+    #[test]
+    fn app_package_action_bar_id_counts() {
+        let button = Element {
+            platform_id: "com.app:id/submit".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.Button".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 40,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 168,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone(), button.clone()],
+            ..Default::default()
+        };
+        assert_eq!(action_bar_covers(&tree, &button).len(), 1);
+    }
+
+    /// Empty bounds are ignored.
+    #[test]
+    fn empty_bar_bounds_are_ignored() {
+        let button = Element {
+            platform_id: "com.app:id/submit".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.Button".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 40,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone(), button.clone()],
+            ..Default::default()
+        };
+        assert!(action_bar_covers(&tree, &button).is_empty());
+    }
+
+    /// A separate content node matched by id under the bar is refused.
+    #[test]
+    fn separate_content_node_under_bar_is_covered() {
+        let content = Element {
+            platform_id: "com.app:id/submit".into(),
+            label: Some("Submit".into()),
+            text: None,
+            element_type: "android.widget.Button".into(),
+            bounds: atalanta_common::Rect {
+                x: 400,
+                y: 40,
+                width: 200,
+                height: 88,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let bar = Element {
+            platform_id: "com.app:id/action_bar_container".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.ActionBarContainer".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 168,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![],
+            ..Default::default()
+        };
+        let tree = Element {
+            platform_id: "com.android.internal.R.id.content".into(),
+            label: None,
+            text: None,
+            element_type: "android.widget.FrameLayout".into(),
+            bounds: atalanta_common::Rect {
+                x: 0,
+                y: 0,
+                width: 1080,
+                height: 2400,
+            },
+            enabled: true,
+            visible: true,
+            children: vec![bar.clone(), content.clone()],
+            ..Default::default()
+        };
+        assert_eq!(action_bar_covers(&tree, &content).len(), 1);
     }
 
     #[test]
