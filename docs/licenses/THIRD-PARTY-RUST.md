@@ -8,14 +8,14 @@ Crates whose choice includes a copyleft option Atalanta does not take: `r-efi 5.
 
 Crates under a copyleft licence only (used unmodified as libraries): `colored 2.2.0` (`MPL-2.0`).
 
-Crates listed: 363 (excluding the 17 workspace crates).
+Crates listed: 361 (excluding the 17 workspace crates).
 
 ## Count by license expression
 
 | License expression | Crates |
 | --- | ---: |
-| `MIT OR Apache-2.0` | 193 |
-| `MIT` | 64 |
+| `MIT OR Apache-2.0` | 192 |
+| `MIT` | 63 |
 | `Apache-2.0 OR MIT` | 18 |
 | `Unicode-3.0` | 18 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 14 |
@@ -52,15 +52,15 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | adler2 | 2.0.1 | `0BSD OR MIT OR Apache-2.0` | https://github.com/oyvindln/adler2 |
 | aho-corasick | 1.1.4 | `Unlicense OR MIT` | https://github.com/BurntSushi/aho-corasick |
 | android_system_properties | 0.1.5 | `MIT/Apache-2.0` | https://github.com/nical/android_system_properties |
-| anstream | 0.6.21 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
-| anstyle | 1.0.13 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
-| anstyle-parse | 0.2.7 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
+| anstream | 1.0.0 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
+| anstyle | 1.0.14 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
+| anstyle-parse | 1.0.0 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
 | anstyle-query | 1.1.5 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
 | anstyle-wincon | 3.0.11 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
 | anyhow | 1.0.104 | `MIT OR Apache-2.0` | https://github.com/dtolnay/anyhow |
 | arrayref | 0.3.9 | `BSD-2-Clause` | https://github.com/droundy/arrayref |
 | arrayvec | 0.7.6 | `MIT OR Apache-2.0` | https://github.com/bluss/arrayvec |
-| async-trait | 0.1.89 | `MIT OR Apache-2.0` | https://github.com/dtolnay/async-trait |
+| async-trait | 0.1.92 | `MIT OR Apache-2.0` | https://github.com/dtolnay/async-trait |
 | async-tungstenite | 0.32.1 | `MIT` | https://github.com/sdroege/async-tungstenite |
 | atomic-waker | 1.1.2 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/atomic-waker |
 | autocfg | 1.5.0 | `Apache-2.0 OR MIT` | https://github.com/cuviper/autocfg |
@@ -87,10 +87,10 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | chromiumoxide_cdp | 0.9.1 | `MIT OR Apache-2.0` | https://github.com/mattsse/chromiumoxide |
 | chromiumoxide_pdl | 0.9.1 | `MIT OR Apache-2.0` | https://github.com/mattsse/chromiumoxide |
 | chromiumoxide_types | 0.9.1 | `MIT OR Apache-2.0` | https://github.com/mattsse/chromiumoxide |
-| chrono | 0.4.44 | `MIT OR Apache-2.0` | https://github.com/chronotope/chrono |
-| clap | 4.5.60 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
-| clap_builder | 4.5.60 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
-| clap_derive | 4.5.55 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
+| chrono | 0.4.45 | `MIT OR Apache-2.0` | https://github.com/chronotope/chrono |
+| clap | 4.6.7 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
+| clap_builder | 4.6.7 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
+| clap_derive | 4.6.7 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
 | clap_lex | 1.0.0 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
 | colorchoice | 1.0.4 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
 | colored | 2.2.0 | `MPL-2.0` | https://github.com/mackwic/colored |
@@ -126,16 +126,16 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | fontconfig-parser | 0.5.8 | `MIT` | https://github.com/Riey/fontconfig-parser |
 | fontdb | 0.23.0 | `MIT` | https://github.com/RazrFalcon/fontdb |
 | form_urlencoded | 1.2.3 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url |
-| futures | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-channel | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-core | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-executor | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-io | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-macro | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-sink | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
-| futures-task | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-channel | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-core | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-executor | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-io | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-macro | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-sink | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-task | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | futures-timer | 3.0.3 | `MIT/Apache-2.0` | https://github.com/async-rs/futures-timer |
-| futures-util | 0.3.32 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
+| futures-util | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | generic-array | 0.14.7 | `MIT` | https://github.com/fizyk20/generic-array.git |
 | getrandom | 0.2.17 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | getrandom | 0.3.4 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
@@ -143,7 +143,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | h2 | 0.4.20 | `MIT` | https://github.com/hyperium/h2 |
 | harfrust | 0.5.2 | `MIT` | https://github.com/harfbuzz/harfrust |
 | hashbrown | 0.15.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
-| hashbrown | 0.16.1 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
+| hashbrown | 0.17.2 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | heck | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/withoutboats/heck |
 | http | 1.4.0 | `MIT OR Apache-2.0` | https://github.com/hyperium/http |
 | http-body | 1.0.1 | `MIT` | https://github.com/hyperium/http-body |
@@ -165,7 +165,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | id-arena | 2.3.0 | `MIT/Apache-2.0` | https://github.com/fitzgen/id-arena |
 | idna | 1.1.0 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url/ |
 | idna_adapter | 1.2.1 | `Apache-2.0 OR MIT` | https://github.com/hsivonen/idna_adapter |
-| indexmap | 2.13.0 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
+| indexmap | 2.14.2 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
 | inventory | 0.3.25 | `MIT OR Apache-2.0` | https://github.com/dtolnay/inventory |
 | ipnet | 2.12.0 | `MIT OR Apache-2.0` | https://github.com/krisprice/ipnet |
 | iri-string | 0.7.10 | `MIT OR Apache-2.0` | https://github.com/lo48576/iri-string |
@@ -204,7 +204,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | parking_lot_core | 0.9.12 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | percent-encoding | 2.3.2 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url/ |
 | pin-project-lite | 0.2.17 | `Apache-2.0 OR MIT` | https://github.com/taiki-e/pin-project-lite |
-| plist | 1.10.0 | `MIT` | https://github.com/ebarnard/rust-plist/ |
+| plist | 1.10.4 | `MIT` | https://github.com/ebarnard/rust-plist/ |
 | png | 0.17.16 | `MIT OR Apache-2.0` | https://github.com/image-rs/image-png |
 | png | 0.18.1 | `MIT OR Apache-2.0` | https://github.com/image-rs/image-png |
 | potential_utf | 0.1.4 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
@@ -217,7 +217,6 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | psl-types | 2.0.11 | `MIT/Apache-2.0` | https://github.com/addr-rs/psl-types |
 | publicsuffix | 2.3.0 | `MIT/Apache-2.0` | https://github.com/rushmorem/publicsuffix |
 | quick-error | 1.2.3 | `MIT/Apache-2.0` | http://github.com/tailhook/quick-error |
-| quick-xml | 0.41.0 | `MIT` | https://github.com/tafia/quick-xml |
 | quick-xml | 0.42.0 | `MIT` | https://github.com/tafia/quick-xml |
 | quinn | 0.11.12 | `MIT OR Apache-2.0` | https://github.com/quinn-rs/quinn |
 | quinn-proto | 0.11.19 | `MIT OR Apache-2.0` | https://github.com/quinn-rs/quinn |
@@ -236,9 +235,9 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | read-fonts | 0.35.0 | `MIT OR Apache-2.0` | https://github.com/googlefonts/fontations |
 | read-fonts | 0.37.0 | `MIT OR Apache-2.0` | https://github.com/googlefonts/fontations |
 | redox_syscall | 0.5.18 | `MIT` | https://gitlab.redox-os.org/redox-os/syscall |
-| regex | 1.12.3 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
-| regex-automata | 0.4.14 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
-| regex-syntax | 0.8.10 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
+| regex | 1.13.2 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
+| regex-automata | 0.4.19 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
+| regex-syntax | 0.8.12 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | reqwest | 0.12.28 | `MIT OR Apache-2.0` | https://github.com/seanmonstar/reqwest |
 | reqwest | 0.13.5 | `MIT OR Apache-2.0` | https://github.com/seanmonstar/reqwest |
 | ring | 0.17.14 | `Apache-2.0 AND ISC` | https://github.com/briansmith/ring |
@@ -262,10 +261,10 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | security-framework-sys | 2.17.0 | `MIT OR Apache-2.0` | https://github.com/kornelski/rust-security-framework |
 | self_cell | 1.2.2 | `Apache-2.0 OR GPL-2.0-only` | https://github.com/Voultapher/self_cell |
 | semver | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
-| serde | 1.0.228 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_core | 1.0.228 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_derive | 1.0.228 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_json | 1.0.149 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
+| serde | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_core | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_derive | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_json | 1.0.154 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | serde_json_path | 0.7.2 | `MIT` | https://github.com/hiltontj/serde_json_path |
 | serde_json_path_core | 0.2.2 | `MIT` | https://github.com/hiltontj/serde_json_path |
 | serde_json_path_macros | 0.1.6 | `MIT` | https://github.com/hiltontj/serde_json_path |
@@ -298,8 +297,8 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | sys-locale | 0.3.2 | `MIT OR Apache-2.0` | https://github.com/1Password/sys-locale |
 | taffy | 0.15.1 | `MIT` | https://github.com/DioxusLabs/taffy |
 | tempfile | 3.27.0 | `MIT OR Apache-2.0` | https://github.com/Stebalien/tempfile |
-| thiserror | 2.0.18 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
-| thiserror-impl | 2.0.18 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
+| thiserror | 2.0.21 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
+| thiserror-impl | 2.0.21 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
 | thread_local | 1.1.9 | `MIT OR Apache-2.0` | https://github.com/Amanieu/thread_local-rs |
 | time | 0.3.47 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
 | time-core | 0.1.8 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
@@ -311,13 +310,13 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | tinyvec_macros | 0.1.1 | `MIT OR Apache-2.0 OR Zlib` | https://github.com/Soveu/tinyvec_macros |
 | tokio | 1.54.1 | `MIT` | https://github.com/tokio-rs/tokio |
 | tokio-macros | 2.7.2 | `MIT` | https://github.com/tokio-rs/tokio |
-| tokio-rustls | 0.26.4 | `MIT OR Apache-2.0` | https://github.com/rustls/tokio-rustls |
+| tokio-rustls | 0.26.6 | `MIT OR Apache-2.0` | https://github.com/rustls/tokio-rustls |
 | tokio-tungstenite | 0.28.0 | `MIT` | https://github.com/snapview/tokio-tungstenite |
 | tokio-util | 0.7.18 | `MIT` | https://github.com/tokio-rs/tokio |
-| toml_datetime | 1.1.2+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| toml_edit | 0.25.17+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| toml_parser | 1.1.5+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| toml_writer | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| toml_datetime | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| toml_edit | 0.25.20+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| toml_parser | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | tower | 0.5.3 | `MIT` | https://github.com/tower-rs/tower |
 | tower-http | 0.6.8 | `MIT` | https://github.com/tower-rs/tower-http |
 | tower-layer | 0.3.3 | `MIT` | https://github.com/tower-rs/tower |
@@ -327,7 +326,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | tracing-core | 0.1.36 | `MIT` | https://github.com/tokio-rs/tracing |
 | tracing-log | 0.2.0 | `MIT` | https://github.com/tokio-rs/tracing |
 | tracing-serde | 0.2.0 | `MIT` | https://github.com/tokio-rs/tracing |
-| tracing-subscriber | 0.3.22 | `MIT` | https://github.com/tokio-rs/tracing |
+| tracing-subscriber | 0.3.23 | `MIT` | https://github.com/tokio-rs/tracing |
 | try-lock | 0.2.5 | `MIT` | https://github.com/seanmonstar/try-lock |
 | ttf-parser | 0.25.1 | `MIT OR Apache-2.0` | https://github.com/harfbuzz/ttf-parser |
 | tungstenite | 0.28.0 | `MIT OR Apache-2.0` | https://github.com/snapview/tungstenite-rs |
@@ -347,7 +346,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | utf-8 | 0.7.6 | `MIT OR Apache-2.0` | https://github.com/SimonSapin/rust-utf8 |
 | utf8_iter | 1.0.4 | `Apache-2.0 OR MIT` | https://github.com/hsivonen/utf8_iter |
 | utf8parse | 0.2.2 | `Apache-2.0 OR MIT` | https://github.com/alacritty/vte |
-| uuid | 1.29.2 | `Apache-2.0 OR MIT` | https://github.com/uuid-rs/uuid |
+| uuid | 1.29.3 | `Apache-2.0 OR MIT` | https://github.com/uuid-rs/uuid |
 | valuable | 0.1.1 | `MIT` | https://github.com/tokio-rs/valuable |
 | version_check | 0.9.5 | `MIT/Apache-2.0` | https://github.com/SergioBenitez/version_check |
 | wait-timeout | 0.2.1 | `MIT/Apache-2.0` | https://github.com/alexcrichton/wait-timeout |
@@ -377,7 +376,6 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | windows-result | 0.4.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-strings | 0.5.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.52.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| windows-sys | 0.59.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.61.2 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-targets | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows_aarch64_gnullvm | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
@@ -408,7 +406,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | zerotrie | 0.2.3 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | zerovec | 0.11.5 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | zerovec-derive | 0.11.2 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
-| zip | 9.1.3 | `MIT` | https://github.com/zip-rs/zip2 |
+| zip | 9.4.1 | `MIT` | https://github.com/zip-rs/zip2 |
 | zlib-rs | 0.6.8 | `Zlib` | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.21 | `MIT` | https://github.com/dtolnay/zmij |
 | zopfli | 0.8.3 | `Apache-2.0` | https://github.com/zopfli-rs/zopfli |
