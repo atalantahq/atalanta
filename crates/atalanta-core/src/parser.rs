@@ -14,8 +14,11 @@ use serde::{Deserialize, Deserializer};
 use crate::source_map::{self, ItemLocation, SuiteLocations};
 
 /// YAML files that sit next to suites but aren't suites: the impact map
-/// and the quarantine list (read from the suite's folder by default).
+/// and the quarantine list (read from the suite's folder by default), and a
+/// Maestro workspace's `config.yaml`.
 pub const NOT_SUITES: &[&str] = &[
+    "config.yaml",
+    "config.yml",
     "atalanta-impact.yaml",
     "atalanta-impact.yml",
     "atalanta-quarantine.yaml",
@@ -1706,6 +1709,14 @@ tests:
             .to_string();
         assert!(err.contains("unknown field `flowid`"), "{err}");
         assert!(parse_suite_from_str(&suite("runFlow: { flow: login }")).is_ok());
+    }
+
+    #[test]
+    fn a_folder_run_leaves_out_files_that_are_not_suites() {
+        let is = |n: &str| is_suite_file(std::path::Path::new(n));
+        assert!(is("flows/login.yaml") && is("a.yml"));
+        assert!(!is("flows/config.yaml") && !is("Config.YML"));
+        assert!(!is("atalanta-impact.yaml") && !is("notes.txt"));
     }
 
     #[test]

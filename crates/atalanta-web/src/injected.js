@@ -987,6 +987,20 @@
     armed = st;
     return true;
   }
+  // In a cross-origin frame a click on a page element lands in (a card
+  // widget's container): only whether the press arrived. Before the frame
+  // is hit-testable the browser gives it to the page's <iframe> instead,
+  // and the text typed after it is lost. A release alone that arrives
+  // once it is moved no focus.
+  var PRESSES = /^(pointerdown|mousedown|touchstart)$/;
+  function armFrame() {
+    disarm();
+    var st = { win: window, verdict: null, intruder: null, seen: false, into: false, nested: true };
+    st.listener = function (e) { if (e.isTrusted && PRESSES.test(e.type)) st.seen = true; };
+    POINTER_EVENTS.forEach(function (k) { window.addEventListener(k, st.listener, LISTEN); });
+    armed = st;
+    return true;
+  }
   // `seen`: whether any trusted pointer event of the click reached this
   // window. In a cross-origin frame (W4) a click that something on the
   // top page took never arrives here, so nothing is blocked either; the
@@ -1481,6 +1495,7 @@
     },
     act: act,
     arm: arm,
+    armFrame: armFrame,
     disarm: disarm,
     reveal: reveal,
     freeze: freeze,
