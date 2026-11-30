@@ -62,7 +62,7 @@ quick-xml = { version = "0.42", features = ["serialize"] }
 regex = "1"
 clap = { version = "4", features = ["derive"] }
 base64 = "0.23"
-colored = "2"
+colored = "3"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 futures = "0.3"
