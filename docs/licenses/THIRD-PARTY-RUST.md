@@ -8,13 +8,13 @@ Crates whose choice includes a copyleft option Atalanta does not take: `r-efi 5.
 
 Crates under a copyleft licence only (used unmodified as libraries): `colored 2.2.0` (`MPL-2.0`).
 
-Crates listed: 363 (excluding the 17 workspace crates).
+Crates listed: 362 (excluding the 17 workspace crates).
 
 ## Count by license expression
 
 | License expression | Crates |
 | --- | ---: |
-| `MIT OR Apache-2.0` | 193 |
+| `MIT OR Apache-2.0` | 192 |
 | `MIT` | 64 |
 | `Apache-2.0 OR MIT` | 18 |
 | `Unicode-3.0` | 18 |
@@ -168,7 +168,6 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | indexmap | 2.13.0 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
 | inventory | 0.3.25 | `MIT OR Apache-2.0` | https://github.com/dtolnay/inventory |
 | ipnet | 2.12.0 | `MIT OR Apache-2.0` | https://github.com/krisprice/ipnet |
-| iri-string | 0.7.10 | `MIT OR Apache-2.0` | https://github.com/lo48576/iri-string |
 | is_terminal_polyfill | 1.70.2 | `MIT OR Apache-2.0` | https://github.com/polyfill-rs/is_terminal_polyfill |
 | itoa | 1.0.17 | `MIT OR Apache-2.0` | https://github.com/dtolnay/itoa |
 | js-sys | 0.3.91 | `MIT OR Apache-2.0` | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys |
@@ -319,7 +318,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | toml_parser | 1.1.5+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | toml_writer | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | tower | 0.5.3 | `MIT` | https://github.com/tower-rs/tower |
-| tower-http | 0.6.8 | `MIT` | https://github.com/tower-rs/tower-http |
+| tower-http | 0.6.11 | `MIT` | https://github.com/tower-rs/tower-http |
 | tower-layer | 0.3.3 | `MIT` | https://github.com/tower-rs/tower |
 | tower-service | 0.3.3 | `MIT` | https://github.com/tower-rs/tower |
 | tracing | 0.1.44 | `MIT` | https://github.com/tokio-rs/tracing |
