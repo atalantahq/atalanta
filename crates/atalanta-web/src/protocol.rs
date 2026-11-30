@@ -109,6 +109,13 @@ pub trait BrowserProtocol: Send + Sync {
     async fn opaque_focus(&self) -> Option<String> {
         None
     }
+    /// The attached cross-origin frame a click at the page point (`x`,
+    /// `y`) goes into, as an id that [`BrowserProtocol::call_near`] runs
+    /// in; `None` when the point is over none.
+    async fn frame_at(&self, x: f64, y: f64) -> Option<String> {
+        let _ = (x, y);
+        None
+    }
     /// Give the `<input type=file>` the element `id` stands for (it, or
     /// its `<label>`) the files at `paths` (review 10 #11).
     async fn set_files(&self, id: &str, paths: Vec<String>) -> Result<()> {
@@ -159,6 +166,18 @@ impl BrowserProtocol for Tab {
 
     async fn opaque_focus(&self) -> Option<String> {
         crate::driver::opaque_focus(self).await
+    }
+
+    async fn frame_at(&self, x: f64, y: f64) -> Option<String> {
+        let frames = self.frames().filter(|f| f.count() > 0)?;
+        let over = self.call("frameAt", vec![x.into(), y.into()]).await.ok()?;
+        if over != true {
+            return None;
+        }
+        frames
+            .frame_at(x, y)
+            .await
+            .map(crate::frames::Frames::doc_id)
     }
 
     async fn set_files(&self, id: &str, paths: Vec<String>) -> Result<()> {

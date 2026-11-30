@@ -15,7 +15,7 @@ Each feature has one of four states:
 |---|---|
 | Android emulators (API 33 and 34, arm64) | Verified for most features. Some recent changes are host tests only; they are listed below. |
 | iOS simulators (iOS 26, Xcode 26) | Verified through WebDriverAgent and AtalantaRunner. Some recent changes are host tests only. |
-| Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox (`web.browser: firefox`, WebDriver BiDi) is new and run locally only; Safari is not supported. |
+| Web | Verified with headless Chrome on macOS, and on Linux in CI. Firefox (`web.browser: firefox`, WebDriver BiDi) is new: headless on macOS and Linux, in CI. Safari is not supported. |
 | Android hardware | One tablet (Android 14): the Settings app and the trust gates. |
 | iPhone hardware | One iPhone 12 (iOS 26.5, wired): Settings, a test app and the trust gates. The Wi-Fi runner and AtalantaRunner have not been run on a phone. |
 | API tests | Verified against local HTTP servers on macOS. Not yet run over TLS against a real server. |
@@ -49,6 +49,8 @@ Each feature has one of four states:
 | `hideKeyboard`, scrolling with the keyboard up | Verified | Hiding the keyboard before a covered tap; taps forced with `force: true`. iOS has no `hideKeyboard` |
 | Status bar freeze (`freezeStatusBar`) | Verified (API 34 emulator after a fix: SystemUI entered demo mode but `sysui_tuner_demo_on` stayed 0, so the freeze was undone; now read from SystemUI's DemoModeController) | A real Android device |
 | In-app sync probe | Verified (built for the first time and run in a Flutter app on an API 34 emulator) | A real device; React Native |
+| Demo-mode reset before and after each test | Host tests | A real device |
+| Refusing taps under the action bar | Host tests | A real device |
 
 ### iOS
 
@@ -57,6 +59,8 @@ Each feature has one of four states:
 | WebDriverAgent driver | Verified; Hardware (iPhone 12) | — |
 | AtalantaRunner (Atalanta's own runner) | Verified (iOS 26 simulator, 2026-11-26: Settings smoke and all of `tests/apps/ios-testbed`, picker wheels included; 2026-11-29: permission prompts answered from a reset permission, iPhone 17 and 16e); built, signed and launched on an iPhone 12 over Wi-Fi | A full suite on a real iPhone (blocked on Enable UI Automation) |
 | Real iPhones over USB | Hardware (iPhone 12) | — |
+| Reconnecting after the USB cable is unplugged mid-suite | Host tests | A real iPhone |
+| Typed text read back on real iPhones | Not run | A real iPhone |
 | Real iPhones over Wi-Fi | Hardware up to the runner's launch (iPhone 12, iOS 26.5, CoreDevice tunnel) | A full suite |
 | Crash detection on real iPhones | Host tests | Any phone |
 | Tap checks (`ios.verifyTap`) | Verified | A real iPhone |
@@ -73,7 +77,7 @@ Each feature has one of four states:
 |---|---|---|
 | Chrome driver: roles, frames, mocks, device profiles, parallel contexts | Verified (macOS and Linux) | — |
 | Popups and new tabs, iframe banners, per-key typing | Verified (macOS) | Linux |
-| Firefox (`web.browser: firefox`) | Run locally on headless Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
+| Firefox (`web.browser: firefox`) | Headless Firefox in CI on Linux and macOS, and locally on Firefox 161 (macOS): `tests/firefox.rs` (find, tap, type, clear, select, settle, confirm dialogs, scroll, screenshot, link, back, goto) and the web smoke and example suites through the CLI. No mocks, block, network wait, cross-origin frames, file inputs, device profiles, `--parallel` or video yet (the unsupported config is refused) | 2026-11-26 |
 | Safari | Out of scope before 1.0 | — |
 
 ### Agents and AI

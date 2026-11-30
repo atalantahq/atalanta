@@ -72,7 +72,7 @@ pub fn experimental_features(suite: &TestSuite) -> Vec<Experimental> {
         config.web.as_ref().and_then(|w| w.browser)
             == Some(atalanta_common::test_types::WebBrowser::Firefox),
         "web.browser: firefox",
-        "new: run locally on Firefox 161 only; no mocks, network wait, cross-origin frames or video yet",
+        "new: headless Firefox on macOS and Linux only; no mocks, network wait, cross-origin frames or video yet",
     );
     flag(
         setting_on(config.settings.as_ref(), "ios", "allowWifiRunner"),

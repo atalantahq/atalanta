@@ -80,11 +80,35 @@ fn check_as(
             ));
             continue;
         }
-        out.push(match closest(key, known) {
-            Some(k) => format!("{path}.{key}: not {what} (ignored); did you mean `{k}`?"),
-            None => format!("{path}.{key}: not {what} (ignored)"),
+        out.push(match (closest(key, known), home_sections(path, key)) {
+            (Some(k), _) => format!("{path}.{key}: not {what} (ignored); did you mean `{k}`?"),
+            (None, Some(homes)) => {
+                format!("{path}.{key}: not {what} (ignored); it is read as {homes}")
+            }
+            (None, None) => format!("{path}.{key}: not {what} (ignored)"),
         });
     }
+}
+
+/// For a key written directly under `config:` that only exists inside
+/// sections (`timeoutMs`), where it is read: "`config.sync.timeoutMs` or
+/// `config.http.timeoutMs`".
+fn home_sections(path: &str, key: &str) -> Option<String> {
+    if path != "config" {
+        return None;
+    }
+    let homes: Vec<String> = ["sync", "retry", "artifacts", "dialog", "web", "headless"]
+        .iter()
+        .filter(|s| section_fields(s).is_some_and(|f| f.contains(&key)))
+        .copied()
+        .chain(
+            fields::<atalanta_common::http::HttpConfig>()
+                .contains(&key)
+                .then_some("http"),
+        )
+        .map(|s| format!("`config.{s}.{key}`"))
+        .collect();
+    (!homes.is_empty()).then(|| homes.join(" or "))
 }
 
 /// The known name closest to `key` (case-insensitive edit distance of at
@@ -277,6 +301,16 @@ mod tests {
                 serde_yaml::from_value(c["config"]["performance"].clone()).unwrap();
             assert_eq!(p.pss_growth_threshold_pct, 20);
         }
+    }
+
+    #[test]
+    fn a_section_key_at_the_top_says_where_it_is_read() {
+        let found = unknown_config_keys("appId: a\nconfig:\n  timeoutMs: 5\ntests: []\n");
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("`config.sync.timeoutMs` or `config.http.timeoutMs`"),
+            "{found:#?}"
+        );
     }
 
     #[test]

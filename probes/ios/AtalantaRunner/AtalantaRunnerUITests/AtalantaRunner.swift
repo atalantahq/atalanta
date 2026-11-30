@@ -12,7 +12,7 @@
 //
 // Routes (JSON bodies, WDA's `{ "value": … }` envelope):
 //   GET  /status
-//   POST /session                       { capabilities.alwaysMatch.{bundleId, environment} }
+//   POST /session                       { capabilities.alwaysMatch.{bundleId, environment, arguments} }
 //   GET|DELETE /session/:id
 //   GET  [/session/:id]/source           XML in WDA's format
 //   POST /session/:id/appium/settings    defaultActiveApplication, snapshotMaxDepth are honoured
@@ -250,6 +250,7 @@ final class Router {
                 // WDA's `environment` capability: the host's per-simulator
                 // ATALANTA_SYNC_PORT for the in-app sync probe.
                 if let env = caps?["environment"] as? [String: String] { app.launchEnvironment = env }
+                if let args = caps?["arguments"] as? [String] { app.launchArguments = args }
                 app.launch()
             }
             let id = UUID().uuidString
@@ -362,6 +363,7 @@ final class Router {
             // one. (`launch()` always kills and cold-starts it: ~3 s.)
             let app = XCUIApplication(bundleIdentifier: b)
             if let env = req.json["environment"] as? [String: String] { app.launchEnvironment = env }
+            if let args = req.json["arguments"] as? [String] { app.launchArguments = args }
             switch app.state {
             case .runningForeground: break
             case .runningBackground, .runningBackgroundSuspended: app.activate()
