@@ -6,8 +6,21 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [0.3.0-rc.1] - 2026-11-30
+
+### Behaviour changes that can fail existing suites
+
+- **[may fail suites]** iOS permission prompts on non-English devices are now answered with "allow"; a suite that expects the prompt to still be on screen will find it gone.
+- **[may fail suites]** Android demo-mode state is reset before and after every test; a suite that relied on it persisting between tests will see it cleared.
+- **[may fail suites]** Android taps under the app's action bar are refused when the app draws edge-to-edge content over the bar; a tap inside it now fails naming the action bar.
+
 ### Added
 
+- **Firefox** (`web.browser: firefox`) over WebDriver BiDi, headless on macOS and Linux and tested in CI on both. Not on Firefox yet: request mocks and `block`, the network wait, cross-origin frames, file inputs, `web.device` profiles, `--parallel` and video; a suite that asks for one fails as a config error. Each run gets its own profile, with smooth scrolling off.
+- `atalanta run` and `validate` print a warning for each feature a suite uses that hasn't run on a real device yet ([STATUS.md](docs/STATUS.md)). `ATALANTA_NO_EXPERIMENTAL_WARNINGS=1` turns them off.
+- iOS: a real iPhone whose usbmux connection drops is reconnected with backoff, and commands wait for it instead of failing (#31). Not yet run on a device.
+- The iOS runner forwards launch arguments to the app.
+- `PlatformDriver::settle_hold_ms`, with a default of 0, for drivers outside this repository (#41).
 - **A playground on the website** (`atalanta.sh/playground/`): edit a suite in the browser with completion and schema errors, plus the same checks as `atalanta validate`, run as WebAssembly. API-only suites run in the page (the API must allow cross-origin requests); other suites show their steps and the `atalanta run` command. Nothing is sent anywhere except the requests your API steps make.
 - **The JSON Schema is served at its `$id`**, `https://atalanta.sh/schema/suite.json`, so `# yaml-language-server: $schema=https://atalanta.sh/schema/suite.json` works without `atalanta schema -o`.
 - **`curl -fsSL https://atalanta.sh/install.sh | sh`**: the installer from the latest release, on the site.
@@ -17,6 +30,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - The suite JSON Schema declares draft-07 (it was 2020-12) and uses `definitions` instead of `$defs`, for editors and SchemaStore. The rules it checks are the same.
 - `atalanta-core`, `atalanta-common` and `atalanta-api` build for `wasm32-unknown-unknown` (parsing and validation only); a new unpublished crate, `atalanta-wasm`, wraps them for the browser. Native builds are unchanged.
+- `${ATALANTA_DEVICE_ID}` in a step is filled when the step runs, since a parallel run knows the device only then.
+- A folder run skips `config.yaml`/`config.yml` (a Maestro workspace config) alongside the impact and quarantine files, so a Maestro folder can be pointed straight at `atalanta run`.
 
 ### Fixed
 
@@ -27,6 +42,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `atalanta explore` on the web writes `config: { platform: web }` into the test, which otherwise ran on a booted device under `atalanta run`.
 - Android testbed builds are signed with one keystore under `~/.atalanta`, created on the first build, so `adb install -r` works over an earlier build.
 - Parallel: an emulator that dies mid-run is retired and its tests move to another device now instead of waiting for the dead device's deadline.
+- iOS system dialogs (permission, tracking transparency) with grant labels in other languages are answered too, so a non-English prompt no longer stays on screen.
+- iOS dialog taps wait for two tree reads to agree on the button's position before tapping, so a tap is not aimed at a stale position.
+- `scrollUntilVisible` backtracks when a scroll stops moving new content into view, instead of skipping rows.
+- Clicks on a page element over a cross-origin frame are retried when the frame never saw the click.
+- iOS text typed on a real device is read back and any dropped tail is retyped once; a second drop fails naming Xcode 27. Secure fields and simulators are unchanged. Not yet run on a device.
 
 ## [0.2.1] - 2026-11-25
 
