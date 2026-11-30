@@ -6,15 +6,15 @@ Atalanta itself is AGPL-3.0-only. Where a crate offers a choice of licences (for
 
 Crates whose choice includes a copyleft option Atalanta does not take: `r-efi 5.3.0` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`), `r-efi 6.0.0` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`), `self_cell 1.2.2` (`Apache-2.0 OR GPL-2.0-only`).
 
-Crates under a copyleft licence only (used unmodified as libraries): `colored 2.2.0` (`MPL-2.0`).
+Crates under a copyleft licence only (used unmodified as libraries): `colored 3.1.1` (`MPL-2.0`).
 
-Crates listed: 363 (excluding the 17 workspace crates).
+Crates listed: 362 (excluding the 17 workspace crates).
 
 ## Count by license expression
 
 | License expression | Crates |
 | --- | ---: |
-| `MIT OR Apache-2.0` | 193 |
+| `MIT OR Apache-2.0` | 192 |
 | `MIT` | 64 |
 | `Apache-2.0 OR MIT` | 18 |
 | `Unicode-3.0` | 18 |
@@ -93,7 +93,7 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | clap_derive | 4.5.55 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
 | clap_lex | 1.0.0 | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
 | colorchoice | 1.0.4 | `MIT OR Apache-2.0` | https://github.com/rust-cli/anstyle.git |
-| colored | 2.2.0 | `MPL-2.0` | https://github.com/mackwic/colored |
+| colored | 3.1.1 | `MPL-2.0` | https://github.com/mackwic/colored |
 | cookie | 0.18.3 | `MIT OR Apache-2.0` | https://github.com/SergioBenitez/cookie-rs |
 | cookie_store | 0.22.1 | `MIT OR Apache-2.0` | https://github.com/pfernie/cookie_store |
 | core-foundation | 0.10.1 | `MIT OR Apache-2.0` | https://github.com/servo/core-foundation-rs |
@@ -377,7 +377,6 @@ Crates listed: 363 (excluding the 17 workspace crates).
 | windows-result | 0.4.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-strings | 0.5.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.52.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| windows-sys | 0.59.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.61.2 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows-targets | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | windows_aarch64_gnullvm | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
