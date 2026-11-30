@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [0.3.0-rc.1] - 2026-11-30
+
 ### Behaviour changes that can fail existing suites
 
 - **[may fail suites]** iOS permission prompts on non-English devices are now answered with "allow"; a suite that expects the prompt to still be on screen will find it gone.
