@@ -79,6 +79,9 @@ const ANDROID_ALERT_INDICATORS: &[&str] = &[
     "grant_singleton",
 ];
 
+const BUTTON_SETTLE_READS: usize = 8;
+const BUTTON_SETTLE_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The permission controller's grant buttons by resource id, most wanted
 /// first (the order of [`ANDROID_DISMISS_LABELS`]): found whatever the
 /// device's language, where the English labels find nothing on a de-DE
@@ -230,6 +233,9 @@ impl DialogHandler {
 
             // Find a dismiss button and tap it
             if let Some(button) = self.find_dismiss_button(&hierarchy) {
+                let Some(button) = self.settled_button(driver, device_id, button).await else {
+                    break;
+                };
                 info!(
                     label = button.label.as_deref().unwrap_or(""),
                     text = button.text.as_deref().unwrap_or(""),
@@ -265,6 +271,31 @@ impl DialogHandler {
         }
 
         dismissed
+    }
+
+    /// A dialog read while it opens can put its buttons away from where they
+    /// end up, and a tap there lands outside it, which Android takes as a
+    /// denial (API 34 emulator under load: tapped y 2186, the button settled
+    /// at 1462). Tap once two fresh reads agree; `None` if the dialog went.
+    async fn settled_button(
+        &self,
+        driver: &dyn PlatformDriver,
+        device_id: &str,
+        mut button: Element,
+    ) -> Option<Element> {
+        for _ in 0..BUTTON_SETTLE_READS {
+            tokio::time::sleep(BUTTON_SETTLE_POLL).await;
+            let Ok(tree) = driver.get_hierarchy(device_id).await else {
+                return Some(button);
+            };
+            let again = self.find_dismiss_button(&tree)?;
+            if again.bounds == button.bounds {
+                return Some(again);
+            }
+            debug!(from = ?button.bounds, to = ?again.bounds, "dialog button still moving");
+            button = again;
+        }
+        Some(button)
     }
 
     /// Check if the hierarchy contains a system dialog/alert.
@@ -975,6 +1006,7 @@ mod tests {
     struct CrashHierarchyDriver {
         screens: std::sync::Mutex<Vec<Element>>,
         taps: std::sync::Mutex<Vec<String>>,
+        tapped_at: std::sync::Mutex<Vec<Rect>>,
         crash: std::sync::Mutex<Option<String>>,
     }
 
@@ -983,6 +1015,7 @@ mod tests {
             Self {
                 screens: std::sync::Mutex::new(screens),
                 taps: std::sync::Mutex::new(Vec::new()),
+                tapped_at: std::sync::Mutex::new(Vec::new()),
                 crash: std::sync::Mutex::new(crash),
             }
         }
@@ -1020,6 +1053,7 @@ mod tests {
         }
         async fn tap(&self, _: &str, el: &Element) -> Result<()> {
             self.taps.lock().unwrap().push(el.platform_id.clone());
+            self.tapped_at.lock().unwrap().push(el.bounds);
             Ok(())
         }
         async fn double_tap(&self, _: &str, _: &Element) -> Result<()> {
@@ -1058,6 +1092,37 @@ mod tests {
         async fn crash_report(&self, _: &str, _: &str) -> Option<String> {
             self.crash.lock().unwrap().clone()
         }
+    }
+
+    /// A permission prompt read while it slides in: the grant button is
+    /// tapped where it ends up, not where the first read saw it.
+    #[tokio::test]
+    async fn a_dialog_button_is_tapped_where_it_settles() {
+        let prompt = |y: i32| {
+            let pc = "com.google.android.permissioncontroller";
+            let mut allow = make_button("While using the app", "android.widget.Button");
+            allow.platform_id = format!("{pc}:id/permission_allow_foreground_only_button");
+            allow.bounds.y = y;
+            let mut dialog = make_button("", "android.widget.LinearLayout");
+            dialog.platform_id = format!("{pc}:id/grant_dialog");
+            dialog.children = vec![allow];
+            dialog
+        };
+        let handler = DialogHandler::new(DialogConfig::default()).for_app("com.shop");
+        let driver = CrashHierarchyDriver::new(
+            vec![
+                prompt(2186),
+                prompt(1700),
+                prompt(1458),
+                prompt(1458),
+                Element::default(),
+            ],
+            None,
+        );
+        assert_eq!(handler.dismiss_unless_target(&driver, "d", None).await, 1);
+        let tapped = driver.tapped_at.lock().unwrap().clone();
+        assert_eq!(tapped.len(), 1);
+        assert_eq!(tapped[0].y, 1458);
     }
 
     #[tokio::test]

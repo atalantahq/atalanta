@@ -70,6 +70,10 @@ mod tests {
             "caps?[\"environment\"] as? [String: String]",
             "req.json[\"environment\"] as? [String: String]",
             "app.launchEnvironment = env",
+            // `launchApp: arguments:` on a new session and on a launch.
+            "caps?[\"arguments\"] as? [String]",
+            "req.json[\"arguments\"] as? [String]",
+            "app.launchArguments = args",
             // D-37: the session's snapshotMaxDepth caps the deep-tree read.
             "Self.number(s[\"snapshotMaxDepth\"])",
             "SnapshotDepth.fallback = Int(d)",

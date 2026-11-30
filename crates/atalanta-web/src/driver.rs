@@ -767,6 +767,19 @@ impl WebDriver {
                     .await?
                     .as_bool()
                     .unwrap_or(false);
+            // A page element clicked where a cross-origin frame lies (a card
+            // widget's container, or its <iframe>): whether the frame got it.
+            let mut into = None;
+            if armed && !in_frame {
+                if let Some(frame) = page.frame_at(x, y).await {
+                    let on = page
+                        .call_near(&frame, cdp::CDP_TIMEOUT, "armFrame", vec![])
+                        .await;
+                    if matches!(on, Ok(v) if v == true) {
+                        into = Some(frame);
+                    }
+                }
+            }
             let done = match kind {
                 Pointer::Click => page.click(x, y).await,
                 Pointer::Double => page.double_click(x, y).await,
@@ -781,13 +794,23 @@ impl WebDriver {
             } else {
                 serde_json::Value::Null
             };
+            let frame_missed = match &into {
+                Some(frame) => {
+                    page.call_near(frame, DISARM_TIMEOUT, "disarm", disarm_args.clone())
+                        .await
+                        .unwrap_or_default()["seen"]
+                        == false
+                }
+                None => false,
+            };
             done?;
             // An old library (or a frame that navigated) says nothing of
             // `seen`: nothing was blocked.
             // A same-origin frame too: a banner on the page over its
             // <iframe> takes the click, and the frame sees nothing
             // (review 10 #2).
-            let missed = (in_frame || verdict["nested"] == true) && verdict["seen"] == false;
+            let missed = ((in_frame || verdict["nested"] == true) && verdict["seen"] == false)
+                || frame_missed;
             match verdict["blocked"].as_str() {
                 None if missed => {
                     debug!(
@@ -2979,6 +3002,8 @@ mod fake_protocol {
         typed: Mutex<Vec<String>>,
         /// What `opaque_focus` reports (the same before and after).
         opaque: Option<String>,
+        /// The cross-origin frame `frame_at` reports under every point.
+        frame: Option<String>,
     }
 
     impl Fake {
@@ -3082,6 +3107,9 @@ mod fake_protocol {
         }
         async fn opaque_focus(&self) -> Option<String> {
             self.opaque.clone()
+        }
+        async fn frame_at(&self, _: f64, _: f64) -> Option<String> {
+            self.frame.clone()
         }
     }
 
@@ -3262,6 +3290,35 @@ mod fake_protocol {
             .await
             .unwrap_err();
         assert!(e.to_string().contains("never reached the frame"), "{e}");
+    }
+
+    /// A page element clicked over a cross-origin frame (a card widget's
+    /// container) before the frame is hit-testable: the browser gives the
+    /// click to the page's <iframe>, the frame never sees it, and the text
+    /// typed next is lost. The click is tried again.
+    #[tokio::test]
+    async fn a_click_over_a_frame_the_frame_never_saw_is_retried() {
+        let page = Fake {
+            frame: Some("@1/".into()),
+            ..Default::default()
+        }
+        .answer("act", vec![json!({"ok": true, "x": 10, "y": 20})])
+        .answer("arm", vec![json!(true)])
+        .answer("armFrame", vec![json!(true)])
+        .answer(
+            "disarm",
+            vec![
+                json!({"blocked": null, "seen": null}),
+                json!({"blocked": null, "seen": false, "nested": true}),
+                json!({"blocked": null, "seen": null}),
+                json!({"blocked": null, "seen": true, "nested": true}),
+            ],
+        );
+        WebDriver::pointer_action(&page, &button(), Pointer::Click)
+            .await
+            .unwrap();
+        assert_eq!(page.clicks.lock().unwrap().len(), 2);
+        assert_eq!(page.ops("armFrame").len(), 2);
     }
 
     /// The opaque-frame focus check of `inputText` (review MINOR 10 as
