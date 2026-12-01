@@ -520,7 +520,13 @@ pub fn is_stale(steps_file: &Path) -> bool {
         .ok()
         .and_then(|s| s.trim().parse::<u64>().ok())
     {
-        Some(ms) => steps < std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms),
+        // Linux stamps files from a coarse clock that can trail
+        // SystemTime::now() by a tick, so a failure written just after the
+        // run started can carry an mtime from before it.
+        Some(ms) => {
+            steps + std::time::Duration::from_millis(15)
+                < std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms)
+        }
         // A marker from before run starts were recorded.
         None => true,
     }
@@ -957,8 +963,8 @@ mod tests {
         let failed = run1
             .finish(dir.path(), "t", "d", None, 0, TestStatus::Failed)
             .unwrap();
-        // The marker holds milliseconds.
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        // Past is_stale's allowance for coarse file times.
+        std::thread::sleep(std::time::Duration::from_millis(50));
         let mut run2 = TraceRecorder::new(TraceMode::OnFailure);
         run2.begin_test();
         assert!(run2

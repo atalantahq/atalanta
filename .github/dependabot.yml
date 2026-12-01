@@ -60,6 +60,11 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 3
+    # From 0.53 monaco's createWebWorker ignores label/moduleId, and
+    # monaco-yaml 5.5 silently loses schema validation. Lift this when
+    # monaco-yaml supports the new API.
+    ignore:
+      - dependency-name: "monaco-editor"
     groups:
       site-minor:
         update-types: [minor, patch]
