@@ -20,6 +20,14 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # A second copy of sha2 (rust-embed 8.12+ is on 0.11, the workspace on
+    # 0.10) and of tungstenite (axum 0.8.9 is on 0.29, chromiumoxide on
+    # 0.28) fails cargo-deny's bans. Lift each when the other side moves.
+    ignore:
+      - dependency-name: "rust-embed"
+        versions: [">= 8.12"]
+      - dependency-name: "axum"
+        versions: [">= 0.8.9"]
     groups:
       rust-minor:
         update-types: [minor, patch]
