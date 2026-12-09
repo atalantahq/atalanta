@@ -202,7 +202,7 @@ Crates listed: 360 (excluding the 17 workspace crates).
 | parking_lot | 0.12.5 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | parking_lot_core | 0.9.12 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | percent-encoding | 2.3.2 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url/ |
-| pin-project-lite | 0.2.17 | `Apache-2.0 OR MIT` | https://github.com/taiki-e/pin-project-lite |
+| pin-project-lite | 0.2.19 | `Apache-2.0 OR MIT` | https://github.com/taiki-e/pin-project-lite |
 | plist | 1.10.4 | `MIT` | https://github.com/ebarnard/rust-plist/ |
 | png | 0.17.16 | `MIT OR Apache-2.0` | https://github.com/image-rs/image-png |
 | png | 0.18.1 | `MIT OR Apache-2.0` | https://github.com/image-rs/image-png |
@@ -260,10 +260,10 @@ Crates listed: 360 (excluding the 17 workspace crates).
 | security-framework-sys | 2.17.0 | `MIT OR Apache-2.0` | https://github.com/kornelski/rust-security-framework |
 | self_cell | 1.2.2 | `Apache-2.0 OR GPL-2.0-only` | https://github.com/Voultapher/self_cell |
 | semver | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
-| serde | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_core | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_derive | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| serde_json | 1.0.154 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
+| serde | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_core | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_derive | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| serde_json | 1.0.157 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | serde_json_path | 0.7.2 | `MIT` | https://github.com/hiltontj/serde_json_path |
 | serde_json_path_core | 0.2.2 | `MIT` | https://github.com/hiltontj/serde_json_path |
 | serde_json_path_macros | 0.1.6 | `MIT` | https://github.com/hiltontj/serde_json_path |
