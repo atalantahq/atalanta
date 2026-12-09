@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- An `http` step's JSONPath that ends inside an open string is now a config error; it used to panic in `serde_json_path`. A path nested more than 8 brackets deep is refused too, as parsing one took time doubling with each level (found by the `http_expect` fuzz target).
+
+### Security
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659).
+
 ## [0.3.0-rc.1] - 2026-11-30
 
 ### Behaviour changes that can fail existing suites

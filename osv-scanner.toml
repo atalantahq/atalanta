@@ -30,12 +30,17 @@ id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-05-20
 reason = "chrono unmaintained (no CVE); no upgrade yet, migration not started, mirrored in deny.toml"
 
-# minimatch 10 (globparts amplification DoS) in the inspector frontend's
-# lint tooling only: typescript-eslint 8.72.2 (latest) pins minimatch ^10 and
-# the fix is minimatch 11. eslint runs on the developer's own source globs,
-# never on untrusted input, and nothing of it ships in dist/. Moderate;
-# `npm audit --audit-level=high` passes. Drop when typescript-eslint moves.
+# minimatch 10 in tests/apps/rn-testbed, through @expo/fingerprint (0.22.0,
+# the latest, still pins ^10.2.6; both fixes are in minimatch 11). The testbed
+# is a local fixture app: no workflow builds it and nothing of it ships, and
+# fingerprint only globs the app's own files. Moderate; `npm audit
+# --audit-level=high` passes. Drop when @expo/fingerprint moves to 11.
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2027-02-11
-reason = "dev-only (eslint/typescript-eslint), no fixed version inside typescript-eslint's ^10 range; not shipped"
+ignoreUntil = 2027-03-09
+reason = "rn-testbed fixture only, via @expo/fingerprint ^10; no fixed 10.x, not shipped"
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-09
+reason = "rn-testbed fixture only, via @expo/fingerprint ^10; no fixed 10.x, not shipped"

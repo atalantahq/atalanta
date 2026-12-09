@@ -229,11 +229,11 @@ with a written reason, in the narrowest place the tool offers:
   `undocumented_unsafe_blocks`); after review, raise the crate's line with
   `python3 scripts/unsafe-inventory.py --write` in the same change.
 
-Findings accepted as of 2026-11-20: RUSTSEC-2024-0449 (serde_yaml),
+Findings accepted as of 2026-12-09: RUSTSEC-2024-0449 (serde_yaml),
 RUSTSEC-2026-0192 (ttf-parser) and RUSTSEC-2026-0543 (chrono), all
 "unmaintained" with no upgrade available yet;
-GHSA-g3hv-75wg-m249 (minimatch, moderate, inside the frontend's eslint
-tooling only); the fake tokens and test keys listed in `.gitleaks.toml`;
+GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 (minimatch 10, moderate, in the
+rn-testbed fixture app only); the fake tokens and test keys listed in `.gitleaks.toml`;
 the zizmor and Semgrep annotations in the workflows and bench scripts.
 
 ### Dependabot

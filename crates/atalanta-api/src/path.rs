@@ -38,6 +38,9 @@ impl Path {
     /// `$.a`, or the short form `a.b[0]` / `[0]` (`$.` / `$` is added).
     pub fn parse(written: &str) -> Result<Path, String> {
         let full = full_form(written);
+        if let Some(why) = unparseable(&full) {
+            return Err(format!("JSONPath `{written}`: {why}"));
+        }
         let path = JsonPath::parse(&full).map_err(|e| format!("JSONPath `{written}`: {e}"))?;
         Ok(Path {
             written: written.to_string(),
@@ -72,6 +75,46 @@ impl Path {
                 many.len()
             )),
         }
+    }
+}
+
+const MAX_NESTING: usize = 8;
+
+/// What serde_json_path 0.7 can't be handed: a string still open at the end
+/// panics in its `\u` escape parser, its parse time doubles with each query
+/// nested in a filter, and it recurses on parentheses until the stack
+/// overflows.
+fn unparseable(path: &str) -> Option<String> {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let (mut depth, mut deepest) = (0usize, 0);
+    for c in path.chars() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '\'' | '"' => quote = Some(c),
+            '[' | '(' => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            ']' | ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    if let Some(q) = quote {
+        Some(format!("a {q}-quoted string is not closed"))
+    } else if deepest > MAX_NESTING {
+        Some(format!("nested more than {MAX_NESTING} brackets deep"))
+    } else {
+        None
     }
 }
 
@@ -209,5 +252,30 @@ mod tests {
     fn a_bad_path_names_itself() {
         let e = Path::parse("items[").unwrap_err();
         assert!(e.starts_with("JSONPath `items[`:"), "{e}");
+    }
+
+    #[test]
+    fn deep_nesting_is_refused_before_parsing() {
+        let d = doc();
+        let ok =
+            Path::parse("$.items[?(@.qty > 1 && (@.sku == 'A1' || @.sku == 'B2'))].sku").unwrap();
+        assert_eq!(ok.select(&d), Selected::Many(vec![&json!("A1")]));
+        assert!(Path::parse("$['[[[[[[[[[[']").is_ok());
+
+        // The fuzz input that took 2s: filters nested 33 deep, unclosed.
+        let slow = format!("${}", "[?$.i".repeat(33));
+        let e = Path::parse(&slow).unwrap_err();
+        assert!(e.contains("nested more than 8"), "{e}");
+        let deep = format!("$[?{}@.a{}]", "(".repeat(5000), ")".repeat(5000));
+        assert!(Path::parse(&deep).is_err());
+    }
+
+    #[test]
+    fn an_open_string_is_an_error_not_a_panic() {
+        for p in [r#"["\u"#, r#"$['\u"#, r#"$[?@.a=="\uD800\u"#] {
+            let e = Path::parse(p).unwrap_err();
+            assert!(e.contains("is not closed"), "{e}");
+        }
+        assert!(Path::parse(r#"$["\u0041"]"#).is_ok());
     }
 }
